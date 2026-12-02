@@ -1,312 +1,410 @@
 package io.github.arisnguyen.d2s.dsa.list.linkedlist.doubly;
 
+import java.util.ConcurrentModificationException;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import io.github.arisnguyen.d2s.dsa.list.linkedlist.LinkedListADT;
 
-public class DoublyLinkedList<T> implements LinkedListADT<T> {
-    private DoublyNode<T> head;
-    private DoublyNode<T> tail;
-    private int size;
+/**
+ * Doubly linked list with head and tail pointers.
+ *
+ * <p>
+ * <b>Problem it solves:</b> a sequence that must be walked in both directions
+ * and edited at both ends or at a known position (browser back/forward
+ * history, an editor's cursor, an LRU chain). Every node knows its predecessor
+ * and successor, so removing a node you already hold needs no search, and
+ * indexed access walks from whichever end is closer.
+ *
+ * <p>
+ * <b>Complexity</b> (n = size):
+ * <ul>
+ * <li>{@code addFirst}, {@code addLast}, {@code removeFirst},
+ * {@code removeLast}, {@code size}, {@code isEmpty}: O(1)</li>
+ * <li>{@code get}, {@code set}, {@code add(index, e)}, {@code removeAt}: O(min(i, n-i))
+ * - still O(n) worst case, but never more than n/2 hops</li>
+ * <li>{@code indexOf}, {@code contains}, {@code remove(Object)}: O(n)</li>
+ * <li>{@code clear}: O(n)</li>
+ * <li>{@link Cursor} moves: O(1); {@link Cursor#truncateAfter()}: O(k) for k
+ * removed nodes</li>
+ * </ul>
+ *
+ * <p>
+ * Not thread-safe. Iterators and cursors are fail-fast.
+ *
+ * @param <T> element type
+ */
+public final class DoublyLinkedList<T> implements LinkedListADT<T> {
 
-    public DoublyLinkedList() {
-        this.head = null;
-        this.tail = null;
-        this.size = 0;
+    private static final class Node<T> {
+        private T data;
+        private Node<T> prev;
+        private Node<T> next;
+
+        private Node(T data, Node<T> prev, Node<T> next) {
+            this.data = data;
+            this.prev = prev;
+            this.next = next;
+        }
     }
+
+    private Node<T> head;
+    private Node<T> tail;
+    private int size;
+    private int modCount;
 
     @Override
     public int size() {
-        return this.size;
+        return size;
     }
 
     @Override
     public boolean isEmpty() {
-        return this.size == 0;
+        return size == 0;
     }
 
     @Override
     public void clear() {
-        DoublyNode<T> curNode = this.head;
-        while (curNode != null) {
-            DoublyNode<T> nextNode = curNode.getNext();
-            curNode.setPrev(null);
-            curNode.setNext(null);
-            curNode.setData(null);
-            curNode = nextNode;
+        Node<T> current = head;
+        while (current != null) {
+            Node<T> next = current.next;
+            current.prev = null;
+            current.next = null;
+            current.data = null;
+            current = next;
         }
-
-        this.head = null;
-        this.tail = null;
-        this.size = 0;
+        head = null;
+        tail = null;
+        size = 0;
+        modCount++;
     }
 
     @Override
     public void addFirst(T data) {
-        DoublyNode<T> newNode = new DoublyNode<T>(data, null, this.head);
-        if (isEmpty()) {
-            this.head = this.tail = newNode;
-            this.size++;
-            return;
+        Node<T> node = new Node<>(data, null, head);
+        if (head == null) {
+            tail = node;
+        } else {
+            head.prev = node;
         }
-        this.head.setPrev(newNode);
-        this.head = newNode;
-        this.size++;
+        head = node;
+        size++;
+        modCount++;
     }
 
     @Override
     public void addLast(T data) {
-        DoublyNode<T> newNode = new DoublyNode<>(data, this.tail, null);
-        if (isEmpty()) {
-            this.head = this.tail = newNode;
-            this.size++;
-            return;
+        Node<T> node = new Node<>(data, tail, null);
+        if (tail == null) {
+            head = node;
+        } else {
+            tail.next = node;
         }
-        this.tail.setNext(newNode);
-        this.tail = newNode;
-        this.size++;
+        tail = node;
+        size++;
+        modCount++;
     }
 
     @Override
     public void add(int index, T data) {
-        if (index < 0 || index > this.size)
-            throw new IndexOutOfBoundsException();
-
-        if (index == 0) {
-            this.addFirst(data);
+        if (index < 0 || index > size) {
+            throw new IndexOutOfBoundsException("Index: " + index + ", size: " + size);
+        }
+        if (index == size) {
+            addLast(data);
             return;
         }
-
-        if (index == this.size) {
-            this.addLast(data);
-            return;
-        }
-
-        DoublyNode<T> prevNode = this.head;
-        for (int i = 0; i < index - 1; i++) {
-            prevNode = prevNode.getNext();
-        }
-
-        DoublyNode<T> nextNode = prevNode.getNext();
-        DoublyNode<T> newNode = new DoublyNode<T>(data, prevNode, nextNode);
-        prevNode.setNext(newNode);
-        if (nextNode != null) {
-            nextNode.setPrev(newNode);
-        }
-        this.size++;
+        Node<T> successor = nodeAt(index);
+        linkBefore(successor, data);
     }
 
     @Override
     public T get(int index) {
-        if (index < 0 || index >= this.size)
-            throw new IndexOutOfBoundsException();
-
-        DoublyNode<T> curNode = this.head;
-        for (int i = 0; i < index; i++) {
-            curNode = curNode.getNext();
-        }
-        return curNode.getData();
+        checkElementIndex(index);
+        return nodeAt(index).data;
     }
 
     @Override
     public void set(int index, T data) {
-        if (index < 0 || index >= this.size)
-            throw new IndexOutOfBoundsException();
-
-        DoublyNode<T> curNode = this.head;
-        for (int i = 0; i < index; i++) {
-            curNode = curNode.getNext();
-        }
-        curNode.setData(data);
+        checkElementIndex(index);
+        nodeAt(index).data = data;
     }
 
     @Override
     public T removeFirst() {
-        if (isEmpty())
-            throw new NoSuchElementException();
-
-        if (this.size == 1) {
-            T data = this.head.getData();
-
-            this.head.setData(null);
-            this.head.setNext(null);
-
-            this.head = this.tail = null;
-            this.size = 0;
-
-            return data;
+        if (isEmpty()) {
+            throw new NoSuchElementException("List is empty");
         }
-
-        DoublyNode<T> removedNode = this.head;
-
-        this.head = this.head.getNext();
-        this.head.setPrev(null);
-        this.size--;
-
-        T data = removedNode.getData();
-
-        removedNode.setData(null);
-        removedNode.setNext(null);
-
-        return data;
+        return unlink(head);
     }
 
     @Override
     public T removeLast() {
-        if (isEmpty())
-            throw new NoSuchElementException();
-
-        if (this.size == 1) {
-            T data = this.tail.getData();
-
-            this.tail.setData(null);
-            this.tail.setNext(null);
-
-            this.head = this.tail = null;
-            this.size = 0;
-
-            return data;
+        if (isEmpty()) {
+            throw new NoSuchElementException("List is empty");
         }
-
-        DoublyNode<T> removedNode = this.tail;
-
-        this.tail = this.tail.getPrev();
-        this.tail.setNext(null);
-        this.size--;
-
-        T data = removedNode.getData();
-
-        removedNode.setData(null);
-        removedNode.setPrev(null);
-
-        return data;
+        return unlink(tail);
     }
 
     @Override
     public boolean remove(Object object) {
-        DoublyNode<T> curNode = this.head;
-        while (curNode != null) {
-            if ((object == null && curNode.getData() == null) || (Objects.equals(curNode.getData(), object))) {
-                if (this.head == curNode) {
-                    removeFirst();
-                    return true;
-                }
-
-                if (this.tail == curNode) {
-                    removeLast();
-                    return true;
-                }
-
-                curNode.getPrev().setNext(curNode.getNext());
-                curNode.getNext().setPrev(curNode.getPrev());
-
-                this.size--;
-
-                curNode.setData(null);
-                curNode.setPrev(null);
-                curNode.setNext(null);
-
+        for (Node<T> current = head; current != null; current = current.next) {
+            if (Objects.equals(object, current.data)) {
+                unlink(current);
                 return true;
             }
-
-            curNode = curNode.getNext();
         }
-
         return false;
     }
 
     @Override
     public T removeAt(int index) {
-        if (index < 0 || index >= this.size)
-            throw new IndexOutOfBoundsException();
-
-        if (index == 0)
-            return this.removeFirst();
-
-        if (index == this.size - 1)
-            return this.removeLast();
-
-        DoublyNode<T> curNode = this.head;
-        for (int i = 0; i < index; i++) {
-            curNode = curNode.getNext();
-        }
-
-        curNode.getPrev().setNext(curNode.getNext());
-        curNode.getNext().setPrev(curNode.getPrev());
-        this.size--;
-
-        T data = curNode.getData();
-        curNode.setData(null);
-        curNode.setPrev(null);
-        curNode.setNext(null);
-
-        return data;
+        checkElementIndex(index);
+        return unlink(nodeAt(index));
     }
 
     @Override
     public int indexOf(Object object) {
         int index = 0;
-        DoublyNode<T> curNode = this.head;
-        while (curNode != null) {
-            if (object == null && curNode.getData() == null)
+        for (Node<T> current = head; current != null; current = current.next, index++) {
+            if (Objects.equals(object, current.data)) {
                 return index;
-
-            if (Objects.equals(curNode.getData(), object))
-                return index;
-
-            curNode = curNode.getNext();
-            index++;
+            }
         }
-
         return -1;
     }
 
     @Override
     public boolean contains(Object object) {
-        return indexOf(object) != -1;
+        return indexOf(object) >= 0;
     }
 
     @Override
     public Iterator<T> iterator() {
-        return new Iterator<T>() {
-            private DoublyNode<T> curNode = DoublyLinkedList.this.head;
+        return new Iterator<>() {
+            private Node<T> current = head;
+            private final int expectedModCount = modCount;
 
             @Override
             public boolean hasNext() {
-                return this.curNode != null;
+                return current != null;
             }
 
             @Override
             public T next() {
-                if (!hasNext())
-                    throw new NoSuchElementException();
-
-                T data = this.curNode.getData();
-                this.curNode = this.curNode.getNext();
+                if (modCount != expectedModCount) {
+                    throw new ConcurrentModificationException("List modified during iteration");
+                }
+                if (current == null) {
+                    throw new NoSuchElementException("No more elements");
+                }
+                T data = current.data;
+                current = current.next;
                 return data;
             }
         };
     }
 
+    /**
+     * Opens a bidirectional cursor positioned on the first element.
+     *
+     * @throws IllegalStateException if the list is empty
+     */
+    public Cursor cursorAtFirst() {
+        requireNonEmptyForCursor();
+        return new Cursor(head);
+    }
+
+    /**
+     * Opens a bidirectional cursor positioned on the last element.
+     *
+     * @throws IllegalStateException if the list is empty
+     */
+    public Cursor cursorAtLast() {
+        requireNonEmptyForCursor();
+        return new Cursor(tail);
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("[");
-
-        DoublyNode<T> curNode = this.head;
-        while (curNode != null) {
-            sb.append(curNode.getData());
-
-            if (curNode.getNext() != null) {
+        for (Node<T> current = head; current != null; current = current.next) {
+            sb.append(current.data);
+            if (current.next != null) {
                 sb.append(", ");
             }
+        }
+        return sb.append(']').toString();
+    }
 
-            curNode = curNode.getNext();
+    /**
+     * A movable position on the list, always standing on an element. It lets
+     * callers step to the neighbouring element in O(1) instead of paying an
+     * indexed lookup per step. Edits made through the cursor keep it valid;
+     * any other structural modification of the list invalidates it and the
+     * next call throws {@link ConcurrentModificationException}.
+     */
+    public final class Cursor {
+        private Node<T> current;
+        private int expectedModCount = modCount;
+
+        private Cursor(Node<T> start) {
+            this.current = start;
         }
 
-        sb.append("]");
+        /** Element under the cursor. */
+        public T current() {
+            checkForComodification();
+            return current.data;
+        }
 
-        return sb.toString();
+        public boolean hasPrevious() {
+            checkForComodification();
+            return current.prev != null;
+        }
+
+        public boolean hasNext() {
+            checkForComodification();
+            return current.next != null;
+        }
+
+        /**
+         * Moves one element towards the head.
+         *
+         * @return the new current element
+         * @throws NoSuchElementException if already on the first element
+         */
+        public T moveToPrevious() {
+            if (!hasPrevious()) {
+                throw new NoSuchElementException("Already at the first element");
+            }
+            current = current.prev;
+            return current.data;
+        }
+
+        /**
+         * Moves one element towards the tail.
+         *
+         * @return the new current element
+         * @throws NoSuchElementException if already on the last element
+         */
+        public T moveToNext() {
+            if (!hasNext()) {
+                throw new NoSuchElementException("Already at the last element");
+            }
+            current = current.next;
+            return current.data;
+        }
+
+        /** Inserts {@code data} right after the current element and moves onto it. O(1). */
+        public void insertAfterAndMove(T data) {
+            checkForComodification();
+            Node<T> node = new Node<>(data, current, current.next);
+            if (current.next == null) {
+                tail = node;
+            } else {
+                current.next.prev = node;
+            }
+            current.next = node;
+            size++;
+            modCount++;
+            expectedModCount = modCount;
+            current = node;
+        }
+
+        /**
+         * Removes every element after the current one.
+         *
+         * @return how many elements were removed; O(k)
+         */
+        public int truncateAfter() {
+            checkForComodification();
+            int removed = 0;
+            Node<T> node = current.next;
+            while (node != null) {
+                Node<T> next = node.next;
+                node.prev = null;
+                node.next = null;
+                node.data = null;
+                node = next;
+                removed++;
+            }
+            current.next = null;
+            tail = current;
+            size -= removed;
+            if (removed > 0) {
+                modCount++;
+            }
+            expectedModCount = modCount;
+            return removed;
+        }
+
+        private void checkForComodification() {
+            if (modCount != expectedModCount) {
+                throw new ConcurrentModificationException("List modified while cursor was open");
+            }
+        }
+    }
+
+    private void requireNonEmptyForCursor() {
+        if (isEmpty()) {
+            throw new IllegalStateException("Cannot open a cursor on an empty list");
+        }
+    }
+
+    private void linkBefore(Node<T> successor, T data) {
+        Node<T> predecessor = successor.prev;
+        Node<T> node = new Node<>(data, predecessor, successor);
+        successor.prev = node;
+        if (predecessor == null) {
+            head = node;
+        } else {
+            predecessor.next = node;
+        }
+        size++;
+        modCount++;
+    }
+
+    private T unlink(Node<T> node) {
+        T data = node.data;
+        if (node.prev == null) {
+            head = node.next;
+        } else {
+            node.prev.next = node.next;
+        }
+        if (node.next == null) {
+            tail = node.prev;
+        } else {
+            node.next.prev = node.prev;
+        }
+        node.data = null;
+        node.prev = null;
+        node.next = null;
+        size--;
+        modCount++;
+        return data;
+    }
+
+    private Node<T> nodeAt(int index) {
+        Node<T> node;
+        if (index < size / 2) {
+            node = head;
+            for (int i = 0; i < index; i++) {
+                node = node.next;
+            }
+        } else {
+            node = tail;
+            for (int i = size - 1; i > index; i--) {
+                node = node.prev;
+            }
+        }
+        return node;
+    }
+
+    private void checkElementIndex(int index) {
+        if (index < 0 || index >= size) {
+            throw new IndexOutOfBoundsException("Index: " + index + ", size: " + size);
+        }
     }
 }
