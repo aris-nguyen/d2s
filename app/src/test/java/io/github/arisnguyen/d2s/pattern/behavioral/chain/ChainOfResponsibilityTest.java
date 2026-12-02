@@ -1,105 +1,137 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.chain;
 
+import io.github.arisnguyen.d2s.pattern.behavioral.chain.OrderRequest.OrderLine;
+import io.github.arisnguyen.d2s.pattern.behavioral.chain.OrderRequest.Role;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+@DisplayName("Order validation chain of responsibility")
 class ChainOfResponsibilityTest {
 
-    private OrderValidationHandler pipeline;
+    private final Map<String, Integer> stock = Map.of("A", 5);
+    private OrderValidationPipeline pipeline;
 
     @BeforeEach
     void setUp() {
-        pipeline = new AuthenticationHandler();
-        pipeline.linkWith(new RoleAuthorizationHandler("CUSTOMER"))
-                .linkWith(new RateLimitHandler(60))
-                .linkWith(new CartValidationHandler())
-                .linkWith(new InventoryCheckHandler());
+        pipeline = OrderValidationPipeline.builder()
+                .add(new AuthenticationHandler())
+                .add(new RoleAuthorizationHandler(Set.of(Role.CUSTOMER)))
+                .add(new RateLimitHandler(60))
+                .add(new CartValidationHandler())
+                .add(new InventoryCheckHandler(sku -> stock.getOrDefault(sku, 0)))
+                .build();
     }
 
-    @Test
-    void testValidOrderPassesAllChecks() {
-        OrderContext validOrder = new OrderContext(
-                "ORD-OK",
-                "Bearer token123",
-                "CUSTOMER",
-                10,
-                2,
-                5
-        );
-        assertDoesNotThrow(() -> pipeline.validate(validOrder));
+    private static OrderRequest request(String token, Role role, int rpm, OrderLine... lines) {
+        return new OrderRequest("ORD", token, role, rpm, List.of(lines));
     }
 
-    @Test
-    void testMissingAuthenticationFailsFirst() {
-        OrderContext unauthOrder = new OrderContext(
-                "ORD-FAIL",
-                "invalid-token-format",
-                "CUSTOMER",
-                5,
-                1,
-                10
-        );
-        ValidationException ex = assertThrows(ValidationException.class, () -> pipeline.validate(unauthOrder));
-        assertTrue(ex.getMessage().contains("Authentication failed"));
+    private static String code(ValidationResult r) {
+        return ((ValidationResult.Rejected) r).code();
     }
 
-    @Test
-    void testRoleAuthorizationFails() {
-        OrderContext guestOrder = new OrderContext(
-                "ORD-GUEST",
-                "Bearer token123",
-                "GUEST",
-                5,
-                1,
-                10
-        );
-        ValidationException ex = assertThrows(ValidationException.class, () -> pipeline.validate(guestOrder));
-        assertTrue(ex.getMessage().contains("Authorization failed"));
+    @Nested
+    @DisplayName("rejections")
+    class Rejections {
+        @Test
+        @DisplayName("invalid token fails first with AUTH_FAILED")
+        void auth() {
+            // role is also wrong: proves authentication runs first
+            assertEquals("AUTH_FAILED", code(pipeline.validate(request("bad", Role.GUEST, 1, new OrderLine("A", 1)))));
+        }
+
+        @Test
+        @DisplayName("blank bearer token is rejected")
+        void blankToken() {
+            assertFalse(pipeline.validate(request("Bearer ", Role.CUSTOMER, 1, new OrderLine("A", 1))).isValid());
+        }
+
+        @Test
+        @DisplayName("non-permitted role is forbidden")
+        void role() {
+            assertEquals("FORBIDDEN", code(pipeline.validate(request("Bearer t", Role.GUEST, 1, new OrderLine("A", 1)))));
+        }
+
+        @Test
+        @DisplayName("too many requests are rate limited")
+        void rate() {
+            assertEquals("RATE_LIMITED", code(pipeline.validate(request("Bearer t", Role.CUSTOMER, 61, new OrderLine("A", 1)))));
+        }
+
+        @Test
+        @DisplayName("empty cart is rejected")
+        void emptyCart() {
+            assertEquals("EMPTY_CART", code(pipeline.validate(request("Bearer t", Role.CUSTOMER, 1))));
+        }
+
+        @Test
+        @DisplayName("insufficient stock is rejected with the offending SKU")
+        void stockOut() {
+            ValidationResult r = pipeline.validate(request("Bearer t", Role.CUSTOMER, 1, new OrderLine("A", 6)));
+            assertEquals("OUT_OF_STOCK", code(r));
+            assertTrue(((ValidationResult.Rejected) r).message().contains("A"));
+        }
     }
 
-    @Test
-    void testRateLimitFails() {
-        OrderContext floodedOrder = new OrderContext(
-                "ORD-FLOOD",
-                "Bearer token123",
-                "CUSTOMER",
-                120, // exceeds 60
-                1,
-                10
-        );
-        ValidationException ex = assertThrows(ValidationException.class, () -> pipeline.validate(floodedOrder));
-        assertTrue(ex.getMessage().contains("Rate limit exceeded"));
+    @Nested
+    @DisplayName("success and short-circuit")
+    class Flow {
+        @Test
+        @DisplayName("valid order passes all checks")
+        void valid() {
+            assertTrue(pipeline.validate(request("Bearer t", Role.CUSTOMER, 1, new OrderLine("A", 5))).isValid());
+            assertDoesNotThrow(() -> pipeline.validateOrThrow(request("Bearer t", Role.CUSTOMER, 1, new OrderLine("A", 5))));
+        }
+
+        @Test
+        @DisplayName("validateOrThrow raises ValidationException with code")
+        void throwing() {
+            ValidationException ex = assertThrows(ValidationException.class,
+                    () -> pipeline.validateOrThrow(request(null, Role.CUSTOMER, 1, new OrderLine("A", 1))));
+            assertEquals("AUTH_FAILED", ex.code());
+        }
+
+        @Test
+        @DisplayName("later handlers are not invoked after a rejection")
+        void shortCircuit() {
+            List<String> calls = new ArrayList<>();
+            OrderValidationPipeline p = OrderValidationPipeline.builder()
+                    .add((r, n) -> { calls.add("1"); return ValidationResult.rejected("X", "stop"); })
+                    .add((r, n) -> { calls.add("2"); return n.proceed(r); })
+                    .build();
+            p.validate(request("t", Role.ADMIN, 0));
+            assertEquals(List.of("1"), calls);
+        }
     }
 
-    @Test
-    void testEmptyCartFails() {
-        OrderContext emptyOrder = new OrderContext(
-                "ORD-EMPTY",
-                "Bearer token123",
-                "CUSTOMER",
-                10,
-                0, // empty cart
-                10
-        );
-        ValidationException ex = assertThrows(ValidationException.class, () -> pipeline.validate(emptyOrder));
-        assertTrue(ex.getMessage().contains("Cart validation failed"));
-    }
+    @Nested
+    @DisplayName("construction guards")
+    class Guards {
+        @Test
+        @DisplayName("order lines are defensively copied")
+        void copy() {
+            List<OrderLine> mutable = new ArrayList<>(List.of(new OrderLine("A", 1)));
+            OrderRequest r = new OrderRequest("O", "t", Role.CUSTOMER, 0, mutable);
+            mutable.clear();
+            assertEquals(1, r.lines().size());
+            assertThrows(UnsupportedOperationException.class, () -> r.lines().clear());
+        }
 
-    @Test
-    void testInsufficientInventoryFails() {
-        OrderContext outOfStockOrder = new OrderContext(
-                "ORD-OOS",
-                "Bearer token123",
-                "CUSTOMER",
-                10,
-                10, // wants 10
-                2   // only 2 available
-        );
-        ValidationException ex = assertThrows(ValidationException.class, () -> pipeline.validate(outOfStockOrder));
-        assertTrue(ex.getMessage().contains("Inventory check failed"));
+        @Test
+        @DisplayName("null and invalid arguments are rejected")
+        void nulls() {
+            assertThrows(NullPointerException.class, () -> new InventoryCheckHandler(null));
+            assertThrows(IllegalArgumentException.class, () -> new OrderLine("A", 0));
+            assertThrows(IllegalStateException.class, () -> OrderValidationPipeline.builder().build());
+        }
     }
 }

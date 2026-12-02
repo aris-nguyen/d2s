@@ -1,10 +1,15 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.chain;
 
-public class CartValidationHandler extends OrderValidationHandler {
+/** Rejects empty carts. */
+public final class CartValidationHandler implements OrderValidationHandler {
+
+    static final String CODE = "EMPTY_CART";
+
     @Override
-    protected void process(OrderContext context) {
-        if (context.getItemCount() <= 0) {
-            throw new ValidationException("Cart validation failed: Order cart cannot be empty");
+    public ValidationResult handle(OrderRequest request, ValidationChain next) {
+        if (request.lines().isEmpty()) {
+            return ValidationResult.rejected(CODE, "Cart validation failed: Order cart cannot be empty");
         }
+        return next.proceed(request);
     }
 }
