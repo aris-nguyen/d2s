@@ -1,35 +1,37 @@
 package io.github.arisnguyen.d2s.dsa.hashtable.openaddressing.probing;
 
-public class DoubleHashingProbingStrategy<K> implements ProbingStrategy<K> {
-    private int step;
-
+/**
+ * Double hashing: {@code offset = attempt * step(key)} where the step comes from a second hash of the key, so
+ * keys colliding on the home slot still follow different probe sequences (no clustering).
+ * <p>
+ * The step is forced to be coprime with the capacity, which guarantees the sequence reaches every slot.
+ * Complexity per probe: O(1) amortised (computing the step costs O(log capacity) gcd steps).
+ *
+ * @param <K> key type
+ */
+public final class DoubleHashingProbingStrategy<K> implements ProbingStrategy<K> {
     @Override
-    public void setup(Object key, int capacity) {
-        this.step = this.calculateStep(key, capacity);
+    public long offset(K key, int attempt, int capacity) {
+        if (attempt <= 0 || capacity <= 1)
+            return Math.max(attempt, 0);
+        return (long) attempt * step(key, capacity);
     }
 
-    @Override
-    public int probe(int x) {
-        if(x <= 0) return 0;
-        
-        return x * step;
+    private static int step(Object key, int capacity) {
+        int h = key.hashCode();
+        h = (h ^ (h >>> 16)) * 0x45d9f3b;
+        int step = 1 + Math.floorMod(h, capacity - 1);
+        while (gcd(step, capacity) != 1)
+            step++;
+        return step;
     }
-    
-    private int calculateStep(Object key, int capacity) {
-        int hash = this.hash(key, capacity);
-        while(gcd(hash, capacity) != 1){
-            hash++;
+
+    private static int gcd(int a, int b) {
+        while (b != 0) {
+            int t = a % b;
+            a = b;
+            b = t;
         }
-        return hash;
-    }
-
-    private int hash(Object key, int capacity) {
-        int hash = (int) (key.hashCode() & 0xFFFFFFFFFL) % capacity;
-        return hash;
-    }
-
-    private int gcd(int a, int b) {
-        if(b == 0) return a;
-        return gcd(b, a % b);
+        return a;
     }
 }
