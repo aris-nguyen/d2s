@@ -1,29 +1,33 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.command;
 
-public class AddItemCommand implements OrderCommand {
-    private final OrderService orderService;
-    private final String item;
+import java.util.Objects;
+
+/** Adds units of a SKU to the cart, reserving stock. */
+public final class AddItemCommand implements OrderCommand {
+
+    private final CartService cart;
+    private final Sku sku;
     private final int quantity;
 
-    public AddItemCommand(OrderService orderService, String item, int quantity) {
-        this.orderService = orderService;
-        this.item = item;
+    public AddItemCommand(CartService cart, Sku sku, int quantity) {
+        this.cart = Objects.requireNonNull(cart, "cart");
+        this.sku = Objects.requireNonNull(sku, "sku");
+        Inventory.requirePositive(quantity);
         this.quantity = quantity;
     }
 
     @Override
     public void execute() {
-        orderService.addItemToCart(item, quantity);
+        cart.addItem(sku, quantity);
     }
 
     @Override
     public void undo() {
-        orderService.removeItemFromCart(item, quantity);
+        cart.removeItem(sku, quantity);
     }
 
     @Override
-    public String getDescription() {
-        return "Add " + quantity + " x " + item;
+    public String description() {
+        return "Add " + quantity + " x " + sku;
     }
 }
-

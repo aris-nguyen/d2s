@@ -1,27 +1,27 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.command;
 
+import java.util.Map;
+
+/** Demo of cart commands with undo, redo and audit log. */
 public class CommandMain {
+
     public static void main(String[] args) {
-        OrderService orderService = new OrderService();
+        Sku laptop = Sku.of("LAPTOP");
+        Sku phone = Sku.of("PHONE");
+        CartService cart = new CartService(new Inventory(Map.of(laptop, 10, phone, 20)));
         OrderCommandInvoker invoker = new OrderCommandInvoker();
 
-        System.out.println("=== Adding Items ===");
-        OrderCommand addLaptops = new AddItemCommand(orderService, "LAPTOP", 2);
-        OrderCommand addPhones = new AddItemCommand(orderService, "PHONE", 3);
+        invoker.execute(new AddItemCommand(cart, laptop, 2));
+        invoker.execute(new AddItemCommand(cart, phone, 3));
+        System.out.println("Cart: " + cart.cart());
 
-        invoker.executeCommand(addLaptops);
-        invoker.executeCommand(addPhones);
+        invoker.undo();
+        System.out.println("After undo: " + cart.cart());
 
-        System.out.println("Cart: " + orderService.getCart());
-        System.out.println("Remaining Laptops in inventory: " + orderService.getInventoryStock("LAPTOP"));
+        invoker.redo();
+        System.out.println("After redo: " + cart.cart());
 
-        System.out.println("\n=== Undo Last Action ===");
-        invoker.undoLastCommand(); // Undo adding phones
-        System.out.println("Cart after undo: " + orderService.getCart());
-        System.out.println("Remaining Phones in inventory: " + orderService.getInventoryStock("PHONE"));
-
-        System.out.println("\n=== Audit Log History ===");
-        invoker.getAuditLogs().forEach(System.out::println);
+        System.out.println("=== Audit log ===");
+        invoker.auditLog().forEach(System.out::println);
     }
 }
-
