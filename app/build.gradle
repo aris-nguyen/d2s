@@ -41,3 +41,11 @@ tasks.named('test') {
     // Use JUnit Platform for unit tests.
     useJUnitPlatform()
 }
+
+// Run any demo class: ./gradlew :app:demo -Pdemo=io.github.arisnguyen.d2s.pattern.behavioral.command.CommandMain
+tasks.register('demo', JavaExec) {
+    group = 'application'
+    description = 'Runs a demo main class selected with -Pdemo=<fully.qualified.ClassName>'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = providers.gradleProperty('demo').orElse('io.github.arisnguyen.d2s.App')
+}
