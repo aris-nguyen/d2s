@@ -1,29 +1,33 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.command;
 
-public class CancelItemCommand implements OrderCommand {
-    private final OrderService orderService;
-    private final String item;
+import java.util.Objects;
+
+/** Removes units of a SKU from the cart, releasing stock. */
+public final class CancelItemCommand implements OrderCommand {
+
+    private final CartService cart;
+    private final Sku sku;
     private final int quantity;
 
-    public CancelItemCommand(OrderService orderService, String item, int quantity) {
-        this.orderService = orderService;
-        this.item = item;
+    public CancelItemCommand(CartService cart, Sku sku, int quantity) {
+        this.cart = Objects.requireNonNull(cart, "cart");
+        this.sku = Objects.requireNonNull(sku, "sku");
+        Inventory.requirePositive(quantity);
         this.quantity = quantity;
     }
 
     @Override
     public void execute() {
-        orderService.removeItemFromCart(item, quantity);
+        cart.removeItem(sku, quantity);
     }
 
     @Override
     public void undo() {
-        orderService.addItemToCart(item, quantity);
+        cart.addItem(sku, quantity);
     }
 
     @Override
-    public String getDescription() {
-        return "Cancel " + quantity + " x " + item;
+    public String description() {
+        return "Cancel " + quantity + " x " + sku;
     }
 }
-

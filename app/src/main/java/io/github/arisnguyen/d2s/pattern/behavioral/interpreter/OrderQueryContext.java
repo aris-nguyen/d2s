@@ -1,17 +1,23 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.interpreter;
 
-import java.util.Collections;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
-public class OrderQueryContext {
-    private final Map<String, Object> attributes;
+/**
+ * Immutable facts about an order that rules are evaluated against.
+ *
+ * @param attributes attribute name to value; copied, so later changes to the source are ignored
+ */
+public record OrderQueryContext(Map<String, Object> attributes) {
 
-    public OrderQueryContext(Map<String, Object> attributes) {
-        this.attributes = attributes != null ? attributes : Collections.emptyMap();
+    public OrderQueryContext {
+        Objects.requireNonNull(attributes, "attributes");
+        attributes = Map.copyOf(attributes);
     }
 
-    public Object getAttribute(String key) {
-        return attributes.get(key);
+    /** @return the attribute value, or empty when the attribute is absent */
+    public Optional<Object> attribute(String key) {
+        return Optional.ofNullable(attributes.get(Objects.requireNonNull(key, "key")));
     }
 }
-
