@@ -1,57 +1,31 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.chain;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Demo of the order validation pipeline. */
 public class ChainOfResponsibilityMain {
+
     public static void main(String[] args) {
-        OrderValidationHandler pipeline = new AuthenticationHandler();
-        pipeline.linkWith(new RoleAuthorizationHandler("CUSTOMER"))
-                .linkWith(new RateLimitHandler(60))
-                .linkWith(new CartValidationHandler())
-                .linkWith(new InventoryCheckHandler());
+        Map<String, Integer> stock = Map.of("SKU-BOOK", 10, "SKU-PEN", 5);
+        OrderValidationPipeline pipeline = OrderValidationPipeline.builder()
+                .add(new AuthenticationHandler())
+                .add(new RoleAuthorizationHandler(Set.of(OrderRequest.Role.CUSTOMER)))
+                .add(new RateLimitHandler(60))
+                .add(new CartValidationHandler())
+                .add(new InventoryCheckHandler(sku -> stock.getOrDefault(sku, 0)))
+                .build();
 
-        System.out.println("=== Testing Valid Order ===");
-        OrderContext validOrder = new OrderContext(
-                "ORD-1001",
-                "Bearer secret-valid-token",
-                "CUSTOMER",
-                15,
-                3,
-                10
-        );
-        try {
-            pipeline.validate(validOrder);
-            System.out.println("Order " + validOrder.getOrderId() + " passed all validation checks successfully!");
-        } catch (ValidationException ex) {
-            System.out.println("Validation failed: " + ex.getMessage());
-        }
+        run(pipeline, new OrderRequest("ORD-1001", "Bearer secret", OrderRequest.Role.CUSTOMER, 15,
+                List.of(new OrderRequest.OrderLine("SKU-BOOK", 3))));
+        run(pipeline, new OrderRequest("ORD-1002", null, OrderRequest.Role.CUSTOMER, 10,
+                List.of(new OrderRequest.OrderLine("SKU-BOOK", 1))));
+        run(pipeline, new OrderRequest("ORD-1003", "Bearer secret", OrderRequest.Role.CUSTOMER, 5,
+                List.of(new OrderRequest.OrderLine("SKU-PEN", 20))));
+    }
 
-        System.out.println("\n=== Testing Order With Missing Authentication ===");
-        OrderContext unauthenticatedOrder = new OrderContext(
-                "ORD-1002",
-                null,
-                "CUSTOMER",
-                10,
-                1,
-                10
-        );
-        try {
-            pipeline.validate(unauthenticatedOrder);
-        } catch (ValidationException ex) {
-            System.out.println("Validation failed as expected: " + ex.getMessage());
-        }
-
-        System.out.println("\n=== Testing Order With Insufficient Inventory ===");
-        OrderContext outOfStockOrder = new OrderContext(
-                "ORD-1003",
-                "Bearer valid-token",
-                "CUSTOMER",
-                5,
-                20,
-                5
-        );
-        try {
-            pipeline.validate(outOfStockOrder);
-        } catch (ValidationException ex) {
-            System.out.println("Validation failed as expected: " + ex.getMessage());
-        }
+    private static void run(OrderValidationPipeline pipeline, OrderRequest request) {
+        System.out.println(request.orderId() + " -> " + pipeline.validate(request));
     }
 }
