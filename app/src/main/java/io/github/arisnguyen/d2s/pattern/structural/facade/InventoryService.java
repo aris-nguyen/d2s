@@ -1,37 +1,15 @@
 package io.github.arisnguyen.d2s.pattern.structural.facade;
 
-import java.util.HashMap;
-import java.util.Map;
+/** Subsystem: stock reservation. */
+public interface InventoryService {
 
-/**
- * Subsystem 1: Manages product stock levels.
- */
-public class InventoryService {
-    private final Map<String, Integer> stockMap = new HashMap<>();
+    /**
+     * Holds {@code quantity} units of {@code sku} for an order.
+     *
+     * @throws SubsystemException if there is not enough stock
+     */
+    void reserve(String sku, int quantity);
 
-    public void addStock(String productId, int quantity) {
-        if (productId == null || productId.isBlank() || quantity <= 0) {
-            return;
-        }
-        stockMap.put(productId, stockMap.getOrDefault(productId, 0) + quantity);
-    }
-
-    public int getStock(String productId) {
-        return stockMap.getOrDefault(productId, 0);
-    }
-
-    public boolean reserveStock(String productId, int quantity) {
-        int current = getStock(productId);
-        if (current >= quantity && quantity > 0) {
-            stockMap.put(productId, current - quantity);
-            return true;
-        }
-        return false;
-    }
-
-    public void releaseStock(String productId, int quantity) {
-        if (productId != null && quantity > 0) {
-            stockMap.put(productId, getStock(productId) + quantity);
-        }
-    }
+    /** Compensation for {@link #reserve}: returns the held units to stock. */
+    void release(String sku, int quantity);
 }

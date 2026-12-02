@@ -1,13 +1,26 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.templatemethod;
 
-public class TemplateMethodMain {
-    public static void main(String[] args) {
-        DataMiner pdfMiner = new PdfDataMiner();
-        pdfMiner.mine("/docs/invoice.pdf");
-        System.out.println("PDF Mining Steps: " + pdfMiner.getExecutionSteps());
+import java.util.ArrayList;
+import java.util.List;
 
-        DataMiner csvMiner = new CsvDataMiner();
-        csvMiner.mine("/data/report.csv");
-        System.out.println("CSV Mining Steps: " + csvMiner.getExecutionSteps());
+public final class TemplateMethodMain {
+    private TemplateMethodMain() {
+    }
+
+    public static void main(String[] args) {
+        List<Contact> store = new ArrayList<>();
+
+        ImportReport csv = new CsvContactImporter(store::add).importFrom("""
+                name,email
+                Ada Lovelace,ADA@Example.com
+                ,missing-name@example.com
+                Bob,not-an-email
+                """);
+        System.out.println("CSV: imported " + csv.imported() + "/" + csv.totalRows() + ", errors " + csv.errors());
+
+        ImportReport json = new JsonContactImporter(store::add).importFrom(
+                "[{\"name\":\"Grace\",\"email\":\"grace@example.com\"}]");
+        System.out.println("JSON: imported " + json.imported() + "/" + json.totalRows());
+        System.out.println("Store: " + store);
     }
 }

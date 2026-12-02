@@ -1,22 +1,24 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.visitor;
 
+import java.math.BigDecimal;
 import java.util.List;
 
-public class VisitorMain {
+public final class VisitorMain {
+    private VisitorMain() {
+    }
+
     public static void main(String[] args) {
         List<CartItem> cart = List.of(
-                new BookItem("Clean Code by Robert C. Martin", 40.0),
-                new ElectronicItem("Mechanical Keyboard", 120.0),
-                new FoodItem("Organic Coffee Beans", 25.0)
-        );
+                new CartItem.Book("Clean Code", new BigDecimal("40.00"), 1),
+                new CartItem.Electronic("Mechanical Keyboard", new BigDecimal("120.00"), 1),
+                new CartItem.Food("Organic Coffee Beans", new BigDecimal("25.00"), 2));
 
-        TaxAndShippingCalculatorVisitor feeCalculator = new TaxAndShippingCalculatorVisitor();
-        for (CartItem item : cart) {
-            item.accept(feeCalculator);
-        }
+        ItemLabelVisitor labels = new ItemLabelVisitor();
+        cart.forEach(item -> System.out.println(item.accept(labels)));
 
-        System.out.printf("Total Tax: $%.2f%n", feeCalculator.getTotalTax());
-        System.out.printf("Total Shipping: $%.2f%n", feeCalculator.getTotalShipping());
-        System.out.printf("Total Additional Costs: $%.2f%n", feeCalculator.getTotalExtraCost());
+        ItemCharges charges = new TaxAndShippingCalculatorVisitor().chargesFor(cart);
+        System.out.println("Total Tax: " + charges.tax());
+        System.out.println("Total Shipping: " + charges.shipping());
+        System.out.println("Total Additional Costs: " + charges.total());
     }
 }
