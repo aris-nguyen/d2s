@@ -1,15 +1,29 @@
 package io.github.arisnguyen.d2s.pattern.creational.builder;
 
-public class BuilderMain {
-    public static void main(String[] args) {
-        User user = User.builder("johndoe", "john@example.com")
-                .firstName("John")
-                .lastName("Doe")
-                .age(28)
-                .phone("+123456789")
-                .build();
+import java.time.Duration;
 
-        System.out.println("User: " + user.getUsername() + " (" + user.getEmail() + ")");
+/** Demo: building validated, immutable HTTP requests. */
+public final class BuilderMain {
+
+    private BuilderMain() {
+    }
+
+    public static void main(String[] args) {
+        ApiRequest search = ApiRequest.builder(HttpMethod.GET, "https://api.example.com/v1/orders")
+                .queryParam("status", "OPEN")
+                .queryParam("limit", "50")
+                .timeout(Duration.ofSeconds(5))
+                .build();
+        System.out.println(search);
+
+        ApiRequest create = ApiRequests.postJson("https://api.example.com/v1/orders", "{\"sku\":\"A1\"}", "t0ken")
+                .build();
+        System.out.println(create + " headers=" + create.headers());
+
+        try {
+            ApiRequest.builder(HttpMethod.GET, "https://api.example.com").body("oops").build();
+        } catch (InvalidRequestException e) {
+            System.out.println("Rejected: " + e.getMessage());
+        }
     }
 }
-
