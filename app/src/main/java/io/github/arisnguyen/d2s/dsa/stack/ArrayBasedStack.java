@@ -5,81 +5,90 @@ import java.util.NoSuchElementException;
 
 import io.github.arisnguyen.d2s.dsa.list.arraylist.ArrayList;
 
-public class ArrayBasedStack<T> implements StackADT<T> {
-    private final ArrayList<T> arr;
-    private int index = -1;
-    
+/**
+ * LIFO stack stored in the repository's {@link ArrayList}; the tail of the
+ * list is the top of the stack.
+ *
+ * <p>
+ * <b>Problem it solves:</b> remembering things in the reverse order they
+ * happened - undo history, pending open brackets, call frames - where only
+ * the most recent item is ever touched. Pushing and popping at the tail of a
+ * dynamic array needs no shifting and is cache friendly.
+ *
+ * <p>
+ * <b>Complexity</b> (n = size): {@code push} amortized O(1) (occasional O(n)
+ * resize); {@code pop}, {@code top}, {@code size}, {@code isEmpty}: O(1);
+ * {@code clear}: O(n); iteration: O(n) total.
+ *
+ * <p>
+ * Not thread-safe. The iterator (bottom to top) is fail-fast because it is
+ * the backing list's iterator.
+ *
+ * @param <T> element type; {@code null} elements are allowed
+ */
+public final class ArrayBasedStack<T> implements StackADT<T> {
+
+    private final ArrayList<T> elements;
+
+    /** Creates an empty stack. */
     public ArrayBasedStack() {
-        this.arr = new ArrayList<>();
+        this.elements = new ArrayList<>();
+    }
+
+    /**
+     * Creates an empty stack sized for {@code initialCapacity} pushes.
+     *
+     * @throws IllegalArgumentException if {@code initialCapacity} is negative
+     */
+    public ArrayBasedStack(int initialCapacity) {
+        this.elements = new ArrayList<>(initialCapacity);
     }
 
     @Override
     public void push(T element) {
-        this.arr.add(element);
-        this.index++;
+        elements.addLast(element);
     }
 
     @Override
     public T pop() {
-        if(this.isEmpty()) throw new NoSuchElementException("Stack is empty");
-
-        T element = this.arr.get(this.index);
-
-        this.arr.removeAt(this.index);
-        this.index--;
-
-        return element;
+        requireNotEmpty();
+        return elements.removeLast();
     }
 
     @Override
     public T top() {
-        if(this.isEmpty()) throw new NoSuchElementException("Stack is empty");
-
-        return this.arr.get(this.index);
+        requireNotEmpty();
+        return elements.get(elements.size() - 1);
     }
 
     @Override
     public int size() {
-        return this.index + 1;
+        return elements.size();
     }
 
     @Override
     public boolean isEmpty() {
-        return this.index < 0;
+        return elements.isEmpty();
+    }
+
+    @Override
+    public void clear() {
+        elements.clear();
     }
 
     @Override
     public Iterator<T> iterator() {
-        return new Iterator<>() {
-            int index = 0;
-
-            @Override
-            public boolean hasNext() {
-                return index < ArrayBasedStack.this.size();
-            }
-
-            @Override
-            public T next() {
-                if(!hasNext()) throw new NoSuchElementException("No more elements");
-
-                return ArrayBasedStack.this.arr.get(index++);
-            }
-        };
+        return elements.iterator();
     }
 
     @Override
     public String toString() {
-        if(isEmpty()) return "[]";
+        return elements.toString();
+    }
 
-        StringBuilder sb = new StringBuilder(this.size());
-
-        sb.append("[");
-        for(int i = 0; i < this.size(); i++){
-            if(i > 0) sb.append(", ");
-            sb.append(this.arr.get(i));
+    private void requireNotEmpty() {
+        if (elements.isEmpty()) {
+            throw new NoSuchElementException("Stack is empty");
         }
-        sb.append("]");
-
-        return sb.toString();
     }
 }
