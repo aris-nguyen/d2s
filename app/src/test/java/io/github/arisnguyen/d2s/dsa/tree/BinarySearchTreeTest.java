@@ -29,15 +29,15 @@ public class BinarySearchTreeTest {
         assertTrue(bst.isEmpty());
         assertEquals(0, bst.height());
         assertFalse(bst.contains(10));
-        assertFalse(bst.contains(null));
+        assertThrows(NullPointerException.class, () -> bst.contains(null));
         assertThrows(NoSuchElementException.class, () -> bst.findMin());
         assertThrows(NoSuchElementException.class, () -> bst.findMax());
         assertEquals("[]", bst.toString());
     }
 
     @Test
-    public void addNullThrowsIllegalArgumentException() {
-        assertThrows(IllegalArgumentException.class, () -> bst.add(null));
+    public void addNullThrowsNullPointerException() {
+        assertThrows(NullPointerException.class, () -> bst.add(null));
     }
 
     @Test
@@ -106,11 +106,11 @@ public class BinarySearchTreeTest {
 
     @Test
     public void removeNullOrNonExistentReturnsFalse() {
-        assertFalse(bst.remove(null));
+        assertThrows(NullPointerException.class, () -> bst.remove(null));
         assertFalse(bst.remove(100));
 
         bst.add(50);
-        assertFalse(bst.remove(null));
+        assertThrows(NullPointerException.class, () -> bst.remove(null));
         assertFalse(bst.remove(100));
         assertEquals(1, bst.size());
     }
@@ -225,7 +225,7 @@ public class BinarySearchTreeTest {
 
     @Test
     public void traverseWithNullOrderThrowsException() {
-        assertThrows(IllegalArgumentException.class, () -> bst.traverse(null));
+        assertThrows(NullPointerException.class, () -> bst.traverse(null));
     }
 
     @Test

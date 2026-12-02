@@ -1,123 +1,131 @@
 package io.github.arisnguyen.d2s.dsa.list.linkedlist.singly;
 
+import java.util.ConcurrentModificationException;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import io.github.arisnguyen.d2s.dsa.list.linkedlist.LinkedListADT;
 
-public class SinglyLinkedList<T> implements LinkedListADT<T> {
+/**
+ * Singly linked list with head and tail pointers.
+ *
+ * <p>
+ * <b>Problem it solves:</b> a sequence that is consumed from the front and fed
+ * at the back (a music play queue, a work backlog) and that has frequent
+ * insertions/removals but little random access. Each element costs one node
+ * and one forward pointer; no shifting and no resizing ever occurs.
+ *
+ * <p>
+ * <b>Complexity</b> (n = size):
+ * <ul>
+ * <li>{@code addFirst}, {@code addLast}, {@code removeFirst}, {@code size},
+ * {@code isEmpty}: O(1) (the tail pointer makes {@code addLast} constant)</li>
+ * <li>{@code removeLast}: O(n) - a singly linked node cannot reach its
+ * predecessor, so the list is walked to find it</li>
+ * <li>{@code get}, {@code set}, {@code add(index, e)}, {@code removeAt}:
+ * O(n)</li>
+ * <li>{@code indexOf}, {@code contains}, {@code remove(Object)}: O(n)</li>
+ * <li>{@code clear}: O(n) (unlinks nodes so they are collectable)</li>
+ * </ul>
+ *
+ * <p>
+ * Not thread-safe. Iterators are fail-fast.
+ *
+ * @param <T> element type
+ */
+public final class SinglyLinkedList<T> implements LinkedListADT<T> {
 
-    private SinglyNode<T> head;
-    private SinglyNode<T> tail;
+    private static final class Node<T> {
+        private T data;
+        private Node<T> next;
+
+        private Node(T data, Node<T> next) {
+            this.data = data;
+            this.next = next;
+        }
+    }
+
+    private Node<T> head;
+    private Node<T> tail;
     private int size;
+    private int modCount;
 
     @Override
     public int size() {
-        return this.size;
+        return size;
     }
 
     @Override
     public boolean isEmpty() {
-        return this.size == 0;
+        return size == 0;
     }
 
     @Override
     public void clear() {
-        if (this.isEmpty())
-            return;
-
-        SinglyNode<T> current = this.head;
+        Node<T> current = head;
         while (current != null) {
-            SinglyNode<T> next = current.getNext();
-            current.setData(null);
-            current.setNext(null);
+            Node<T> next = current.next;
+            current.data = null;
+            current.next = null;
             current = next;
         }
-
-        this.head = null;
-        this.tail = null;
-        this.size = 0;
+        head = null;
+        tail = null;
+        size = 0;
+        modCount++;
     }
 
     @Override
     public void addFirst(T data) {
-        SinglyNode<T> newNode = new SinglyNode<>(data, this.head);
-
-        if (this.isEmpty()) {
-            this.head = this.tail = newNode;
-            this.size++;
-            return;
+        head = new Node<>(data, head);
+        if (tail == null) {
+            tail = head;
         }
-
-        this.head = newNode;
-        this.size++;
+        size++;
+        modCount++;
     }
 
     @Override
     public void addLast(T data) {
-        SinglyNode<T> newNode = new SinglyNode<>(data);
-
-        if (this.isEmpty()) {
-            this.head = this.tail = newNode;
-            this.size++;
-            return;
+        Node<T> node = new Node<>(data, null);
+        if (tail == null) {
+            head = node;
+        } else {
+            tail.next = node;
         }
-
-        this.tail.setNext(newNode);
-        this.tail = newNode;
-        this.size++;
+        tail = node;
+        size++;
+        modCount++;
     }
 
     @Override
     public void add(int index, T data) {
-        if (index < 0 || index > this.size())
-            throw new IndexOutOfBoundsException();
-
+        if (index < 0 || index > size) {
+            throw new IndexOutOfBoundsException("Index: " + index + ", size: " + size);
+        }
         if (index == 0) {
             addFirst(data);
-            return;
-        }
-
-        if (index == this.size) {
+        } else if (index == size) {
             addLast(data);
-            return;
+        } else {
+            Node<T> prev = nodeAt(index - 1);
+            prev.next = new Node<>(data, prev.next);
+            size++;
+            modCount++;
         }
-
-        SinglyNode<T> prevNode = this.head;
-        for (int i = 0; i < index - 1; i++) {
-            prevNode = prevNode.getNext();
-        }
-
-        SinglyNode<T> newNode = new SinglyNode<>(data, prevNode.getNext());
-        prevNode.setNext(newNode);
-        this.size++;
     }
 
     @Override
     public T get(int index) {
-        if (index < 0 || index >= this.size())
-            throw new IndexOutOfBoundsException();
-
-        SinglyNode<T> current = this.head;
-        for (int i = 0; i < index; i++) {
-            current = current.getNext();
-        }
-
-        return current.getData();
+        checkElementIndex(index);
+        return nodeAt(index).data;
     }
 
     @Override
     public void set(int index, T data) {
-        if (index < 0 || index >= this.size())
-            throw new IndexOutOfBoundsException();
-
-        SinglyNode<T> current = this.head;
-        for (int i = 0; i < index; i++) {
-            current = current.getNext();
-        }
-
-        current.setData(data);
+        checkElementIndex(index);
+        nodeAt(index).data = data;
     }
 
     @Override
@@ -125,27 +133,16 @@ public class SinglyLinkedList<T> implements LinkedListADT<T> {
         if (isEmpty()) {
             throw new NoSuchElementException("List is empty");
         }
-
-        if (this.size() == 1) {
-            T data = this.head.getData();
-
-            this.head.setData(null);
-
-            this.head = this.tail = null;
-            this.size = 0;
-
-            return data;
+        Node<T> oldHead = head;
+        T data = oldHead.data;
+        head = oldHead.next;
+        if (head == null) {
+            tail = null;
         }
-
-        SinglyNode<T> oldHead = this.head;
-
-        this.head = oldHead.getNext();
-        this.size--;
-
-        T data = oldHead.getData();
-        oldHead.setData(null);
-        oldHead.setNext(null);
-
+        oldHead.data = null;
+        oldHead.next = null;
+        size--;
+        modCount++;
         return data;
     }
 
@@ -154,116 +151,35 @@ public class SinglyLinkedList<T> implements LinkedListADT<T> {
         if (isEmpty()) {
             throw new NoSuchElementException("List is empty");
         }
-
-        if (this.size() == 1) {
-            T data = this.tail.getData();
-
-            this.tail.setData(null);
-
-            this.head = this.tail = null;
-            this.size = 0;
-
-            return data;
-        }
-
-        SinglyNode<T> prevTailNode = this.head;
-        for (int i = 0; i < this.size - 2; i++) {
-            prevTailNode = prevTailNode.getNext();
-        }
-
-        T data = this.tail.getData();
-
-        this.tail.setData(null);
-
-        this.tail = prevTailNode;
-        this.tail.setNext(null);
-        this.size--;
-
-        return data;
+        return unlinkAfter(size == 1 ? null : nodeAt(size - 2));
     }
 
     @Override
     public boolean remove(Object object) {
-        if (this.head == null) {
-            return false;
-        }
-
-        if (Objects.equals(this.head.getData(), object)) {
-            removeFirst();
-            return true;
-        }
-
-        SinglyNode<T> prevNode = this.head;
-        SinglyNode<T> curNode = prevNode.getNext();
-
-        while (curNode != null) {
-            if (Objects.equals(curNode.getData(), object)) {
-                prevNode.setNext(curNode.getNext());
-
-                curNode.setData(null);
-                curNode.setNext(null);
-                this.size--;
-
-                // If current node is the tail node
-                if (this.tail == curNode)
-                    this.tail = prevNode;
-
+        Node<T> prev = null;
+        for (Node<T> current = head; current != null; prev = current, current = current.next) {
+            if (Objects.equals(object, current.data)) {
+                unlinkAfter(prev);
                 return true;
             }
-
-            prevNode = curNode;
-            curNode = curNode.getNext();
         }
-
         return false;
     }
 
     @Override
     public T removeAt(int index) {
-        if (this.isEmpty())
-            throw new IndexOutOfBoundsException();
-
-        if (index < 0 || index > this.size() - 1)
-            throw new IndexOutOfBoundsException();
-
-        if (index == 0)
-            return removeFirst();
-
-        if (index == this.size() - 1)
-            return removeLast();
-
-        SinglyNode<T> prevNode = this.head;
-        SinglyNode<T> curNode = prevNode.getNext();
-
-        for (int i = 1; i < index; i++) {
-            prevNode = curNode;
-            curNode = curNode.getNext();
-        }
-
-        T data = curNode.getData();
-
-        prevNode.setNext(curNode.getNext());
-
-        curNode.setData(null);
-        curNode.setNext(null);
-        this.size--;
-
-        return data;
+        checkElementIndex(index);
+        return unlinkAfter(index == 0 ? null : nodeAt(index - 1));
     }
 
     @Override
     public int indexOf(Object object) {
-        SinglyNode<T> curNode = this.head;
-
         int index = 0;
-        while (curNode != null) {
-            if (Objects.equals(curNode.getData(), object))
+        for (Node<T> current = head; current != null; current = current.next, index++) {
+            if (Objects.equals(object, current.data)) {
                 return index;
-
-            curNode = curNode.getNext();
-            index++;
+            }
         }
-
         return -1;
     }
 
@@ -275,23 +191,70 @@ public class SinglyLinkedList<T> implements LinkedListADT<T> {
     @Override
     public Iterator<T> iterator() {
         return new Iterator<>() {
-            private SinglyNode<T> current = SinglyLinkedList.this.head;
+            private Node<T> current = head;
+            private final int expectedModCount = modCount;
 
             @Override
             public boolean hasNext() {
-                return this.current != null;
+                return current != null;
             }
 
             @Override
             public T next() {
-                if (!hasNext()) {
+                if (modCount != expectedModCount) {
+                    throw new ConcurrentModificationException("List modified during iteration");
+                }
+                if (current == null) {
                     throw new NoSuchElementException("No more elements");
                 }
-
-                T data = this.current.getData();
-                this.current = this.current.getNext();
+                T data = current.data;
+                current = current.next;
                 return data;
             }
         };
+    }
+
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder("[");
+        for (Node<T> current = head; current != null; current = current.next) {
+            sb.append(current.data);
+            if (current.next != null) {
+                sb.append(", ");
+            }
+        }
+        return sb.append(']').toString();
+    }
+
+    /** Unlinks the node following {@code prev} ({@code null} means the head). */
+    private T unlinkAfter(Node<T> prev) {
+        if (prev == null) {
+            return removeFirst();
+        }
+        Node<T> victim = prev.next;
+        T data = victim.data;
+        prev.next = victim.next;
+        if (victim == tail) {
+            tail = prev;
+        }
+        victim.data = null;
+        victim.next = null;
+        size--;
+        modCount++;
+        return data;
+    }
+
+    private Node<T> nodeAt(int index) {
+        Node<T> current = head;
+        for (int i = 0; i < index; i++) {
+            current = current.next;
+        }
+        return current;
+    }
+
+    private void checkElementIndex(int index) {
+        if (index < 0 || index >= size) {
+            throw new IndexOutOfBoundsException("Index: " + index + ", size: " + size);
+        }
     }
 }
