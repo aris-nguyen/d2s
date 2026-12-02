@@ -1,24 +1,18 @@
 package io.github.arisnguyen.d2s.pattern.structural.facade;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.math.BigDecimal;
 
-/**
- * Subsystem 2: Handles billing and payment transactions.
- */
-public class PaymentService {
-    private final Set<String> blockedAccounts = new HashSet<>();
+/** Subsystem: card charging. */
+public interface PaymentService {
 
-    public void blockAccount(String accountId) {
-        if (accountId != null) {
-            blockedAccounts.add(accountId);
-        }
-    }
+    /**
+     * Charges the customer.
+     *
+     * @return the payment id needed to refund later
+     * @throws SubsystemException if the charge is declined
+     */
+    String charge(String customerId, BigDecimal amount);
 
-    public boolean processPayment(String accountId, double amount) {
-        if (accountId == null || accountId.isBlank() || amount <= 0) {
-            return false;
-        }
-        return !blockedAccounts.contains(accountId);
-    }
+    /** Compensation for {@link #charge}. */
+    void refund(String paymentId);
 }
