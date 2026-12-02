@@ -1,20 +1,26 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.strategy;
 
-public class PayPalPayment implements PaymentStrategy {
-    private final String email;
-    private String lastPayment;
+import java.math.BigDecimal;
+import java.util.Objects;
 
-    public PayPalPayment(String email) {
-        this.email = email;
-    }
-
-    @Override
-    public void pay(int amount) {
-        lastPayment = "Paid " + amount + " using PayPal " + email;
-    }
+/** Pays through a PayPal account identified by its e-mail address. */
+public final class PayPalPayment implements PaymentStrategy {
+    public static final String KEY = "paypal";
 
     @Override
-    public String getPaymentDetails() {
-        return lastPayment;
+    public String key() {
+        return KEY;
+    }
+
+    /**
+     * @param account the PayPal account e-mail
+     */
+    @Override
+    public PaymentReceipt pay(BigDecimal amount, String account) {
+        PaymentReceipt.requirePositive(amount);
+        if (!Objects.requireNonNull(account, "account").contains("@")) {
+            throw new IllegalArgumentException("PayPal account must be an e-mail: " + account);
+        }
+        return new PaymentReceipt(KEY, amount, "Paid " + amount + " using PayPal " + account);
     }
 }
