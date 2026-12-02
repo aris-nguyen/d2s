@@ -42,10 +42,10 @@ class QuadraticProbingHashTableTest {
         OpenAddressingHashTable<String, String> table = OpenAddressingHashTableFactory.<String, String>createQuadratic()
                 .build();
 
-        assertThrows(IllegalArgumentException.class, () -> table.insert(null, "value"));
-        assertThrows(IllegalArgumentException.class, () -> table.get(null));
-        assertThrows(IllegalArgumentException.class, () -> table.has(null));
-        assertThrows(IllegalArgumentException.class, () -> table.remove(null));
+        assertThrows(NullPointerException.class, () -> table.insert(null, "value"));
+        assertThrows(NullPointerException.class, () -> table.get(null));
+        assertThrows(NullPointerException.class, () -> table.has(null));
+        assertThrows(NullPointerException.class, () -> table.remove(null));
     }
 
     @Test
@@ -232,13 +232,13 @@ class QuadraticProbingHashTableTest {
         table.insert("c", 3);
         table.remove("b");
 
-        List<String> keys = table.keys();
-        List<Integer> values = table.values();
+        io.github.arisnguyen.d2s.dsa.list.arraylist.ArrayList<String> keys = table.keys();
+        io.github.arisnguyen.d2s.dsa.list.arraylist.ArrayList<Integer> values = table.values();
 
         assertEquals(2, keys.size());
         assertEquals(2, values.size());
-        assertEquals(Set.of("a", "c"), new HashSet<>(keys));
-        assertEquals(Set.of(1, 3), new HashSet<>(values));
+        assertEquals(Set.of("a", "c"), toSet(keys));
+        assertEquals(Set.of(1, 3), toSet(values));
     }
 
     @Test
@@ -293,6 +293,13 @@ class QuadraticProbingHashTableTest {
         assertEquals("k1", it.next());
         assertFalse(it.hasNext());
         assertThrows(NoSuchElementException.class, it::next);
+    }
+
+    private static <T> Set<T> toSet(Iterable<T> items) {
+        Set<T> set = new HashSet<>();
+        for (T item : items)
+            set.add(item);
+        return set;
     }
 
     private static final class Key {
