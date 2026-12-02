@@ -1,30 +1,24 @@
 package io.github.arisnguyen.d2s.pattern.structural.bridge;
 
-/**
- * Refined Abstraction for urgent/alert notifications.
- */
-public class AlertNotification extends Notification {
-    public enum Priority {
-        LOW, MEDIUM, HIGH, CRITICAL
-    }
+import java.util.Objects;
 
-    private final Priority priority;
+/** Refined Abstraction: an incident alert whose subject carries its severity. */
+public final class AlertNotification extends Notification {
 
-    public AlertNotification(MessageSender sender, Priority priority) {
-        super(sender);
-        this.priority = priority != null ? priority : Priority.MEDIUM;
-    }
+    /** Urgency of an alert. */
+    public enum Severity { INFO, WARNING, CRITICAL }
 
-    public Priority getPriority() {
-        return priority;
+    private final Severity severity;
+    private final String description;
+
+    public AlertNotification(DeliveryChannel channel, Severity severity, String description) {
+        super(channel);
+        this.severity = Objects.requireNonNull(severity, "severity must not be null");
+        this.description = Objects.requireNonNull(description, "description must not be null");
     }
 
     @Override
-    public void send(String recipient, String message) {
-        if (recipient == null || recipient.isBlank()) {
-            throw new IllegalArgumentException("recipient must not be null or blank");
-        }
-        String formatted = String.format("[ALERT - %s] %s", priority, message != null ? message : "");
-        sender.sendMessage(recipient, formatted);
+    protected Message compose(String recipient) {
+        return new Message(recipient, "[" + severity + "] Alert", description);
     }
 }
