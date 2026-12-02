@@ -1,55 +1,49 @@
 package io.github.arisnguyen.d2s.pattern.structural.facade;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Objects;
+
 /**
- * Data Transfer Object representing an order placement request.
+ * Everything the facade needs to check an order out.
+ *
+ * @param orderId    unique, non-blank order id
+ * @param customerId customer to charge
+ * @param address    delivery address
+ * @param lines      at least one line
+ * @param total      amount to charge, strictly positive
  */
-public class OrderRequest {
-    private final String productId;
-    private final int quantity;
-    private final String accountId;
-    private final double amount;
-    private final String shippingAddress;
+public record OrderRequest(String orderId, String customerId, String address, List<Line> lines, BigDecimal total) {
 
-    public OrderRequest(String productId, int quantity, String accountId, double amount, String shippingAddress) {
-        if (productId == null || productId.isBlank()) {
-            throw new IllegalArgumentException("productId must not be null or blank");
+    /** One product line. */
+    public record Line(String sku, int quantity) {
+        public Line {
+            if (sku == null || sku.isBlank()) {
+                throw new IllegalArgumentException("sku must not be null or blank");
+            }
+            if (quantity <= 0) {
+                throw new IllegalArgumentException("quantity must be positive but was " + quantity);
+            }
         }
-        if (quantity <= 0) {
-            throw new IllegalArgumentException("quantity must be greater than zero");
-        }
-        if (accountId == null || accountId.isBlank()) {
-            throw new IllegalArgumentException("accountId must not be null or blank");
-        }
-        if (amount <= 0) {
-            throw new IllegalArgumentException("amount must be greater than zero");
-        }
-        if (shippingAddress == null || shippingAddress.isBlank()) {
-            throw new IllegalArgumentException("shippingAddress must not be null or blank");
-        }
-        this.productId = productId.trim();
-        this.quantity = quantity;
-        this.accountId = accountId.trim();
-        this.amount = amount;
-        this.shippingAddress = shippingAddress.trim();
     }
 
-    public String getProductId() {
-        return productId;
+    public OrderRequest {
+        requireText(orderId, "orderId");
+        requireText(customerId, "customerId");
+        requireText(address, "address");
+        lines = List.copyOf(Objects.requireNonNull(lines, "lines must not be null"));
+        if (lines.isEmpty()) {
+            throw new IllegalArgumentException("an order needs at least one line");
+        }
+        Objects.requireNonNull(total, "total must not be null");
+        if (total.signum() <= 0) {
+            throw new IllegalArgumentException("total must be positive but was " + total);
+        }
     }
 
-    public int getQuantity() {
-        return quantity;
-    }
-
-    public String getAccountId() {
-        return accountId;
-    }
-
-    public double getAmount() {
-        return amount;
-    }
-
-    public String getShippingAddress() {
-        return shippingAddress;
+    private static void requireText(String value, String field) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(field + " must not be null or blank");
+        }
     }
 }

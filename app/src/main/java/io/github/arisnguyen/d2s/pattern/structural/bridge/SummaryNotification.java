@@ -1,40 +1,24 @@
 package io.github.arisnguyen.d2s.pattern.structural.bridge;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-/**
- * Refined Abstraction for batched/summary notifications.
- */
-public class SummaryNotification extends Notification {
-    private final List<String> items = new ArrayList<>();
+/** Refined Abstraction: a digest that renders a list of items as a bulleted body. */
+public final class SummaryNotification extends Notification {
 
-    public SummaryNotification(MessageSender sender) {
-        super(sender);
-    }
+    private final String title;
+    private final List<String> items;
 
-    public SummaryNotification addItem(String item) {
-        if (item != null && !item.isBlank()) {
-            items.add(item.trim());
-        }
-        return this;
-    }
-
-    public List<String> getItems() {
-        return Collections.unmodifiableList(items);
+    public SummaryNotification(DeliveryChannel channel, String title, List<String> items) {
+        super(channel);
+        this.title = Objects.requireNonNull(title, "title must not be null");
+        this.items = List.copyOf(Objects.requireNonNull(items, "items must not be null"));
     }
 
     @Override
-    public void send(String recipient, String title) {
-        if (recipient == null || recipient.isBlank()) {
-            throw new IllegalArgumentException("recipient must not be null or blank");
-        }
-        StringBuilder builder = new StringBuilder();
-        builder.append("[SUMMARY: ").append(title != null ? title : "Daily Digest").append("] ");
-        builder.append(items.size()).append(" item(s): ");
-        builder.append(String.join(", ", items));
-
-        sender.sendMessage(recipient, builder.toString());
+    protected Message compose(String recipient) {
+        String body = items.isEmpty() ? "Nothing to report."
+                : String.join("\n", items.stream().map(item -> "- " + item).toList());
+        return new Message(recipient, title + " (" + items.size() + " items)", body);
     }
 }
