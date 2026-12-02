@@ -1,39 +1,58 @@
 package io.github.arisnguyen.d2s.pattern.behavioral.visitor;
 
-public class TaxAndShippingCalculatorVisitor implements CartItemVisitor {
-    private double totalTax = 0.0;
-    private double totalShipping = 0.0;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Collection;
+import java.util.Objects;
+
+/**
+ * Concrete visitor computing tax and shipping per cart line.
+ *
+ * <ul>
+ *   <li>Books: 5% tax, 2.00 flat shipping per unit</li>
+ *   <li>Electronics: 15% tax, 10.00 shipping per unit</li>
+ *   <li>Food: no tax, 5.00 shipping per unit</li>
+ * </ul>
+ *
+ * <p>Stateless: the result is returned from each visit, so one instance can be
+ * shared freely. Tax is rounded half-up to cents per line.
+ */
+public final class TaxAndShippingCalculatorVisitor implements CartItemVisitor<ItemCharges> {
+
+    private static final BigDecimal BOOK_TAX = new BigDecimal("0.05");
+    private static final BigDecimal ELECTRONIC_TAX = new BigDecimal("0.15");
+    private static final BigDecimal BOOK_SHIPPING = new BigDecimal("2.00");
+    private static final BigDecimal ELECTRONIC_SHIPPING = new BigDecimal("10.00");
+    private static final BigDecimal FOOD_SHIPPING = new BigDecimal("5.00");
 
     @Override
-    public void visit(BookItem book) {
-        // Books: Low tax (5%), flat shipping ($2.0)
-        totalTax += book.getPrice() * 0.05;
-        totalShipping += 2.0;
+    public ItemCharges visitBook(CartItem.Book book) {
+        return charges(book, BOOK_TAX, BOOK_SHIPPING);
     }
 
     @Override
-    public void visit(ElectronicItem electronic) {
-        // Electronics: Standard luxury tax (15%), fragile shipping ($10.0)
-        totalTax += electronic.getPrice() * 0.15;
-        totalShipping += 10.0;
+    public ItemCharges visitElectronic(CartItem.Electronic electronic) {
+        return charges(electronic, ELECTRONIC_TAX, ELECTRONIC_SHIPPING);
     }
 
     @Override
-    public void visit(FoodItem food) {
-        // Food: Zero tax (0%), cold shipping ($5.0)
-        totalTax += 0.0;
-        totalShipping += 5.0;
+    public ItemCharges visitFood(CartItem.Food food) {
+        return charges(food, BigDecimal.ZERO, FOOD_SHIPPING);
     }
 
-    public double getTotalTax() {
-        return totalTax;
+    /** Sums the charges of every item in the cart. */
+    public ItemCharges chargesFor(Collection<? extends CartItem> items) {
+        Objects.requireNonNull(items, "items");
+        ItemCharges sum = ItemCharges.ZERO;
+        for (CartItem item : items) {
+            sum = sum.plus(item.accept(this));
+        }
+        return sum;
     }
 
-    public double getTotalShipping() {
-        return totalShipping;
-    }
-
-    public double getTotalExtraCost() {
-        return totalTax + totalShipping;
+    private static ItemCharges charges(CartItem item, BigDecimal taxRate, BigDecimal shippingPerUnit) {
+        BigDecimal tax = item.lineTotal().multiply(taxRate).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal shipping = shippingPerUnit.multiply(BigDecimal.valueOf(item.quantity()));
+        return new ItemCharges(tax, shipping);
     }
 }
