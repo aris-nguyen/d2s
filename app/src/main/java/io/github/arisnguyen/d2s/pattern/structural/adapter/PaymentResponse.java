@@ -1,28 +1,26 @@
 package io.github.arisnguyen.d2s.pattern.structural.adapter;
 
+import java.util.Objects;
+
 /**
- * Modern payment response representation.
+ * Modern, immutable payment outcome.
+ *
+ * @param transactionId provider transaction id, empty when none was issued
+ * @param status        normalised outcome
+ * @param message       human readable detail from the provider
  */
-public class PaymentResponse {
-    private final String transactionId;
-    private final boolean success;
-    private final String message;
+public record PaymentResponse(String transactionId, Status status, String message) {
 
-    public PaymentResponse(String transactionId, boolean success, String message) {
-        this.transactionId = transactionId;
-        this.success = success;
-        this.message = message;
-    }
+    /** Provider-independent outcome. */
+    public enum Status { SUCCESS, DECLINED }
 
-    public String getTransactionId() {
-        return transactionId;
+    public PaymentResponse {
+        Objects.requireNonNull(transactionId, "transactionId must not be null");
+        Objects.requireNonNull(status, "status must not be null");
+        Objects.requireNonNull(message, "message must not be null");
     }
 
     public boolean isSuccess() {
-        return success;
-    }
-
-    public String getMessage() {
-        return message;
+        return status == Status.SUCCESS;
     }
 }

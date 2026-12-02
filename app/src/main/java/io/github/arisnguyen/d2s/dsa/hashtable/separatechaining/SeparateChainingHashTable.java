@@ -3,20 +3,39 @@ package io.github.arisnguyen.d2s.dsa.hashtable.separatechaining;
 import java.util.ConcurrentModificationException;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 
 import io.github.arisnguyen.d2s.dsa.hashtable.HashTableADT;
 import io.github.arisnguyen.d2s.dsa.hashtable.Node;
+import io.github.arisnguyen.d2s.dsa.list.arraylist.ArrayList;
 import io.github.arisnguyen.d2s.dsa.list.linkedlist.doubly.DoublyLinkedList;
 
-public class SeparateChainingHashTable<K, V> implements HashTableADT<K, V> {
+/**
+ * Hash table resolving collisions by chaining: every bucket owns a linked list of the entries hashing to it.
+ * <p>
+ * Problem it solves: constant-time dictionary whose performance degrades gracefully (no clustering, no
+ * tombstones) when the load factor is exceeded, and which tolerates load factors above 1.
+ * <p>
+ * Resizing: when {@code size > capacity * loadFactor} the capacity doubles and every entry is redistributed
+ * (amortised O(1) per insert). Removal never shrinks the table.
+ * <p>
+ * Complexity: {@code insert/get/has/remove} expected O(1 + load factor), worst O(n) when all keys collide;
+ * resize O(n); iteration O(capacity + n).
+ *
+ * @param <K> key type
+ * @param <V> value type
+ */
+public final class SeparateChainingHashTable<K, V> implements HashTableADT<K, V> {
     private static final int DEFAULT_CAPACITY = 10;
     private static final float DEFAULT_LOAD_FACTOR = 0.5f;
+    private static final int MAX_CAPACITY = 1 << 30;
 
-    private int capacity;
     private final float loadFactor;
 
+    private int capacity;
     private int size;
     private int threshold;
+    private int modCount;
 
     private DoublyLinkedList<Node<K, V>>[] table;
 
@@ -28,12 +47,20 @@ public class SeparateChainingHashTable<K, V> implements HashTableADT<K, V> {
         this(capacity, DEFAULT_LOAD_FACTOR);
     }
 
+    /**
+     * @param capacity   initial number of buckets, must be positive
+     * @param loadFactor average chain length that triggers growth, must be positive and finite
+     */
     public SeparateChainingHashTable(int capacity, float loadFactor) {
+        if (capacity <= 0)
+            throw new IllegalArgumentException("Capacity must be greater than 0 but was " + capacity);
+        if (!(loadFactor > 0) || Float.isInfinite(loadFactor))
+            throw new IllegalArgumentException("Load factor must be positive and finite but was " + loadFactor);
+
         this.capacity = capacity;
         this.loadFactor = loadFactor;
-        this.size = 0;
-        this.threshold = (int) (this.capacity * this.loadFactor);
-        this.table = new DoublyLinkedList[this.capacity];
+        this.threshold = computeThreshold(capacity, loadFactor);
+        this.table = newTable(capacity);
     }
 
     @Override
@@ -48,7 +75,7 @@ public class SeparateChainingHashTable<K, V> implements HashTableADT<K, V> {
 
     @Override
     public int hashCodeToIndex(int hashedKey) {
-        return (int) ((hashedKey & 0xFFFFFFFFFL) % this.capacity);
+        return indexFor(hashedKey, this.capacity);
     }
 
     @Override
@@ -57,185 +84,183 @@ public class SeparateChainingHashTable<K, V> implements HashTableADT<K, V> {
             this.table[i] = null;
         }
         this.size = 0;
+        this.modCount++;
     }
 
     @Override
     public boolean has(K key) {
-        int index = this.hashCodeToIndex(key.hashCode());
-        DoublyLinkedList<Node<K, V>> list = this.table[index];
-
-        if (list == null || list.isEmpty())
-            return false;
-
-        for (Node<K, V> node : list) {
-            if (node.getKey().equals(key))
-                return true;
-        }
-        return false;
+        return findNode(key) != null;
     }
 
     @Override
     public V insert(K key, V value) {
-        int index = this.hashCodeToIndex(key.hashCode());
-        DoublyLinkedList<Node<K, V>> list = this.table[index];
-
-        if (list == null) {
-            list = this.table[index] = new DoublyLinkedList<>();
-            return this.addNodeToBucket(list, key, value);
+        Node<K, V> existing = findNode(key);
+        if (existing != null) {
+            V oldValue = existing.getValue();
+            existing.setValue(value);
+            return oldValue;
         }
 
-        if (list.isEmpty()) {
-            return this.addNodeToBucket(list, key, value);
-        }
-
-        for (Node<K, V> node : list) {
-            if (node.getKey().equals(key)) {
-                V oldValue = node.getValue();
-                node.setValue(value);
-                return oldValue;
-            }
-        }
-        return this.addNodeToBucket(list, key, value);
+        Node<K, V> node = new Node<>(key, value);
+        bucketFor(node.getHash()).addLast(node);
+        this.modCount++;
+        if (++this.size > this.threshold)
+            this.resizeTable();
+        return null;
     }
 
     @Override
     public V get(K key) {
-        int index = this.hashCodeToIndex(key.hashCode());
-
-        DoublyLinkedList<Node<K, V>> list = this.table[index];
-        if (list == null || list.isEmpty())
-            return null;
-
-        for (Node<K, V> node : list) {
-            if (node.getKey().equals(key))
-                return node.getValue();
-        }
-
-        return null;
+        Node<K, V> node = findNode(key);
+        return node == null ? null : node.getValue();
     }
 
     @Override
     public V remove(K key) {
-        int index = this.hashCodeToIndex(key.hashCode());
-
-        DoublyLinkedList<Node<K, V>> list = this.table[index];
-        if (list == null || list.isEmpty())
+        Node<K, V> node = findNode(key);
+        if (node == null)
             return null;
 
-        for (Node<K, V> node : list) {
-            if (node.getKey().equals(key)) {
-                V oldValue = node.getValue();
+        this.table[hashCodeToIndex(node.getHash())].remove(node);
+        this.size--;
+        this.modCount++;
+        return node.getValue();
+    }
 
-                list.remove(node);
-                this.size--;
-
-                return oldValue;
-            }
+    @Override
+    public ArrayList<K> keys() {
+        ArrayList<K> keys = new ArrayList<>(Math.max(this.size, 1));
+        for (DoublyLinkedList<Node<K, V>> bucket : this.table) {
+            if (bucket == null)
+                continue;
+            for (Node<K, V> node : bucket)
+                keys.add(node.getKey());
         }
+        return keys;
+    }
 
-        return null;
+    @Override
+    public ArrayList<V> values() {
+        ArrayList<V> values = new ArrayList<>(Math.max(this.size, 1));
+        for (DoublyLinkedList<Node<K, V>> bucket : this.table) {
+            if (bucket == null)
+                continue;
+            for (Node<K, V> node : bucket)
+                values.add(node.getValue());
+        }
+        return values;
     }
 
     @Override
     public Iterator<K> iterator() {
-        final int elementCount = size();
-
-        return new Iterator<K>() {
-            int index = 0;
-            Iterator<Node<K, V>> bucketIterator = table[0] == null ? null : table[0].iterator();
+        return new Iterator<>() {
+            private final int expectedModCount = SeparateChainingHashTable.this.modCount;
+            private int bucketIndex = -1;
+            private Iterator<Node<K, V>> bucketIterator = null;
 
             @Override
             public boolean hasNext() {
-                if (elementCount != size())
-                    throw new ConcurrentModificationException("Table is modified during iteration!");
-
-                // Check bucket is not available
-                if (bucketIterator == null || !bucketIterator.hasNext()) {
-                    // find next bucket which is available
-                    while (true) {
-                        // Increase index and check bounds
-                        if (++this.index >= SeparateChainingHashTable.this.capacity)
-                            return false;
-
-                        // Skip null table
-                        if (SeparateChainingHashTable.this.table[this.index] == null)
-                            continue;
-
-                        // Skip empty table
-                        if (SeparateChainingHashTable.this.table[this.index].isEmpty())
-                            continue;
-
-                        bucketIterator = SeparateChainingHashTable.this.table[this.index].iterator();
-                        break;
+                checkForComodification();
+                while (this.bucketIterator == null || !this.bucketIterator.hasNext()) {
+                    if (++this.bucketIndex >= SeparateChainingHashTable.this.capacity) {
+                        this.bucketIndex = SeparateChainingHashTable.this.capacity;
+                        return false;
                     }
-                }
 
+                    DoublyLinkedList<Node<K, V>> bucket = SeparateChainingHashTable.this.table[this.bucketIndex];
+                    this.bucketIterator = bucket == null ? null : bucket.iterator();
+                }
                 return true;
             }
 
             @Override
             public K next() {
                 if (!hasNext())
-                    throw new NoSuchElementException();
+                    throw new NoSuchElementException("No more keys");
+                return this.bucketIterator.next().getKey();
+            }
 
-                return bucketIterator.next().getKey();
+            private void checkForComodification() {
+                if (this.expectedModCount != SeparateChainingHashTable.this.modCount)
+                    throw new ConcurrentModificationException("Table is modified during iteration!");
             }
         };
     }
 
-    private V addNodeToBucket(DoublyLinkedList<Node<K, V>> list, K key, V value) {
-        list.addLast(new Node<K, V>(key, value));
-        if (++this.size > this.threshold)
-            this.resizeTable();
+    private Node<K, V> findNode(K key) {
+        Objects.requireNonNull(key, "key must not be null");
+        DoublyLinkedList<Node<K, V>> bucket = this.table[hashCodeToIndex(key.hashCode())];
+        if (bucket == null)
+            return null;
+
+        for (Node<K, V> node : bucket) {
+            if (node.getKey().equals(key))
+                return node;
+        }
         return null;
     }
 
+    private DoublyLinkedList<Node<K, V>> bucketFor(int hash) {
+        int index = hashCodeToIndex(hash);
+        if (this.table[index] == null)
+            this.table[index] = new DoublyLinkedList<>();
+        return this.table[index];
+    }
+
     private void resizeTable() {
-        this.capacity *= 2;
-        this.threshold = (int) (this.threshold * this.loadFactor);
+        if (this.capacity >= MAX_CAPACITY) {
+            this.threshold = Integer.MAX_VALUE;
+            return;
+        }
 
-        DoublyLinkedList<Node<K, V>>[] newTable = new DoublyLinkedList[this.capacity];
+        int newCapacity = this.capacity << 1;
+        DoublyLinkedList<Node<K, V>>[] newTable = newTable(newCapacity);
 
-        for (int i = 0; i < this.table.length; i++) {
-            if (this.table[i] == null)
+        for (DoublyLinkedList<Node<K, V>> bucket : this.table) {
+            if (bucket == null)
                 continue;
 
-            for (Node<K, V> node : this.table[i]) {
-                int index = hashCodeToIndex(node.getKey().hashCode());
-
-                DoublyLinkedList<Node<K, V>> list = newTable[index];
-                if (list == null)
-                    newTable[index] = list = new DoublyLinkedList<>();
-
-                list.addLast(node);
+            for (Node<K, V> node : bucket) {
+                int index = indexFor(node.getHash(), newCapacity);
+                if (newTable[index] == null)
+                    newTable[index] = new DoublyLinkedList<>();
+                newTable[index].addLast(node);
             }
-
-            this.table[i].clear();
-            this.table[i] = null;
         }
 
         this.table = newTable;
+        this.capacity = newCapacity;
+        this.threshold = computeThreshold(newCapacity, this.loadFactor);
+        this.modCount++;
+    }
+
+    private static int computeThreshold(int capacity, float loadFactor) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) (capacity * (double) loadFactor));
+    }
+
+    private static int indexFor(int hash, int capacity) {
+        return (int) ((hash & 0xFFFFFFFFL) % capacity);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <K, V> DoublyLinkedList<Node<K, V>>[] newTable(int capacity) {
+        return (DoublyLinkedList<Node<K, V>>[]) new DoublyLinkedList[capacity];
     }
 
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("[");
-
-        for (int i = 0; i < this.capacity; i++) {
-            if (this.table[i] == null)
+        boolean first = true;
+        for (DoublyLinkedList<Node<K, V>> bucket : this.table) {
+            if (bucket == null)
                 continue;
-
-            Iterator<Node<K, V>> bucketIterator = this.table[i].iterator();
-            while (bucketIterator.hasNext()) {
-                sb.append(bucketIterator.next().toString());
-
-                if (bucketIterator.hasNext())
+            for (Node<K, V> node : bucket) {
+                if (!first)
                     sb.append(", ");
+                sb.append(node);
+                first = false;
             }
         }
-
-        sb.append("]");
-
-        return sb.toString();
+        return sb.append("]").toString();
     }
 }
