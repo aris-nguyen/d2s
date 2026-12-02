@@ -12,7 +12,7 @@ public class ChatUser extends User {
 
     @Override
     public void send(String message) {
-        mediator.sendMessage(message, this);
+        mediator.sendMessage(this, message);
     }
 
     @Override

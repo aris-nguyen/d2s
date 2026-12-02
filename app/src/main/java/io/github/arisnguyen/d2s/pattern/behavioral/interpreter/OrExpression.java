@@ -14,3 +14,4 @@ public class OrExpression implements RuleExpression {
         return left.interpret(context) || right.interpret(context);
     }
 }
+

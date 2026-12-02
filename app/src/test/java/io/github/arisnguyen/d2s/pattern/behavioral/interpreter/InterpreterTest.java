@@ -58,3 +58,4 @@ class InterpreterTest {
         assertFalse(rule.interpret(failed));
     }
 }
+
