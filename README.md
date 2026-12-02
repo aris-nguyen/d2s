@@ -1,210 +1,132 @@
-# d2s - Data Structures from Scratch in Java
+# d2s: Data Structures & Design Patterns, Built from Scratch in Java
 
-`d2s` is a clean, educational, and modular implementation of fundamental Data Structures and Algorithms (DSA) in Java 21. Built from the ground up without relying on Java's built-in collection classes (`java.util.*`), the project demonstrates core memory layouts, abstract data type (ADT) design patterns, and algorithmic mechanics.
+`d2s` is a teaching-quality reference of **7 data-structure families** and **22 GoF design patterns**, each solved through a realistic use case (shopping carts, order pipelines, browser history, payment gateways, ...) instead of toy examples. It targets Java 21 and is fully covered by JUnit 5 tests.
 
----
+- **From scratch**: the data structures never use `java.util` collections internally. Higher-level structures reuse the lower-level ones in this repo (e.g. the stack sits on `ArrayList`, the queue on `DoublyLinkedList`).
+- **Use-case driven**: every topic ships a demo and tests built around a concrete business scenario.
+- **Production habits**: immutability (`record`, `final`), sealed hierarchies, constructor injection, fail-fast iterators, explicit complexity in Javadoc.
+- **Documented**: a guide per topic in [English](docs/en) and [Vietnamese](docs/vi).
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Key Features](#key-features)
-- [Implemented Data Structures](#implemented-data-structures)
-  - [1. Lists (`dsa.list`)](#1-lists-dsalist)
-  - [2. Stacks (`dsa.stack`)](#2-stacks-dsastack)
-  - [3. Queues (`dsa.queue`)](#3-queues-dsaqueue)
-  - [4. Hash Tables (`dsa.hashtable`)](#4-hash-tables-dsahashtable)
-  - [5. Trees (`dsa.tree`)](#5-trees-dsatree)
-- [Architecture & Design Principles](#architecture--design-principles)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Building and Running](#building-and-running)
-  - [Running Unit Tests](#running-unit-tests)
+- [Data structures](#data-structures)
+- [Design patterns](#design-patterns)
+- [Documentation](#documentation)
+- [Getting started](#getting-started)
+- [Project structure](#project-structure)
+- [Conventions](#conventions)
+- [Contributing workflow](#contributing-workflow)
 
----
+## Data structures
 
-## Overview
+Package: `io.github.arisnguyen.d2s.dsa`. Guides: [`docs/en/dsa`](docs/en/dsa/README.md).
 
-Modern software often abstracts away underlying memory layouts and algorithmic nuances behind standard libraries. `d2s` explores and explains these structures by implementing them natively:
+| Structure | Implementations | Real-world use cases |
+|---|---|---|
+| List | `ArrayList`, `SinglyLinkedList`, `DoublyLinkedList` (with cursor) | Shopping cart and paginated catalog; music playlist; browser back/forward history |
+| Stack | `ArrayBasedStack` | Editor undo/redo; bracket and expression validation |
+| Queue | `LinkedListQueue`, `CircularArrayQueue` (bounded ring buffer) | Support-ticket dispatcher with overflow handling |
+| Hash table | Separate chaining; open addressing with linear, quadratic and double-hashing probes and prime / power-of-two capacity policies | Session store; word-frequency counter; SKU inventory index |
+| Binary search tree | `BinarySearchTree` (iterative, fail-fast; floor, ceiling, range, top-N; pre/in/post/level/reverse order) | Product price-range search; game leaderboard |
 
-- **Self-contained**: Data structures reuse custom-built components rather than Java collections (e.g., `ArrayBasedStack` is backed by `ArrayList`, `LinkedListQueue` is backed by `DoublyLinkedList`, and `BinarySearchTree`'s level-order iterator uses `LinkedListQueue`).
-- **ADT-Driven**: Each data structure defines an interface contract specifying behavior, supported operations, and constraints.
-- **Fail-Fast & Safe**: Modifiable collections track state updates using modification counters (`modificationCount`) to detect concurrent modifications during iteration.
+## Design patterns
 
----
+Package: `io.github.arisnguyen.d2s.pattern`. Guides: [`docs/en/patterns`](docs/en/patterns).
 
-## Implemented Data Structures
+**Creational**: [guides](docs/en/patterns/creational/README.md)
 
-### 1. Lists (`dsa.list`)
+| Pattern | Scenario |
+|---|---|
+| Singleton | Application configuration registry (holder idiom, enum and double-checked variants) |
+| Builder | Validated, immutable HTTP request |
+| Factory Method | Notification sender per channel (email, SMS, push) |
+| Abstract Factory | Cloud provider kit (AWS / GCP storage + queue) |
+| Prototype | Document template registry with deep copy |
 
-- **`ListADT<T>`**: Common interface for sequential collections extending `Iterable<T>`.
-  - Core operations: `size()`, `isEmpty()`, `clear()`, `addFirst()`, `addLast()`, `add(index, data)`, `get(index)`, `set(index, data)`, `removeFirst()`, `removeLast()`, `removeAt(index)`, `remove(object)`, `indexOf(object)`, `contains(object)`.
-- **`ArrayList<T>` (`dsa.list.arraylist`)**:
-  - Dynamic array implementation with automatic geometric resizing (`grow()`).
-  - Supports random access by index in $O(1)$ time.
-  - Linear-time shifting for insertions and deletions at non-tail positions.
-- **`SinglyLinkedList<T>` (`dsa.list.linkedlist.singly`)**:
-  - Unidirectional linked list with node pointers (`head`, `tail`).
-  - Constant-time $O(1)$ head insertion and deletion.
-- **`DoublyLinkedList<T>` (`dsa.list.linkedlist.doubly`)**:
-  - Bidirectional linked list with `prev` and `next` pointers.
-  - Constant-time $O(1)$ insertions and removals at both ends (`head` and `tail`).
+**Structural**: [guides](docs/en/patterns/structural/README.md)
 
-### 2. Stacks (`dsa.stack`)
+| Pattern | Scenario |
+|---|---|
+| Adapter | Legacy XML payment service behind a modern gateway API |
+| Bridge | Notification type × delivery channel |
+| Composite | Product bundles with nested discounts |
+| Decorator | HTTP client middleware: auth, retry, logging |
+| Facade | Checkout across inventory, payment and shipping with rollback |
+| Flyweight | 10,000 map markers sharing a handful of styles |
+| Proxy | Lazy, caching and access-controlled video service |
 
-- **`StackADT<T>`**: Standard LIFO (Last-In, First-Out) interface.
-  - Methods: `push(element)`, `pop()`, `top()`, `size()`, `isEmpty()`.
-- **`ArrayBasedStack<T>`**:
-  - Stack implemented on top of the custom `ArrayList<T>`.
-  - Amortized $O(1)$ push and pop operations with zero reliance on `java.util.Stack`.
+**Behavioral**: [guides](docs/en/patterns/behavioral/README.md)
 
-### 3. Queues (`dsa.queue`)
+| Pattern | Scenario |
+|---|---|
+| Chain of Responsibility | Order validation pipeline |
+| Command | Cart actions with undo, redo and audit log |
+| Interpreter | Text-based discount and eligibility rule engine |
+| Iterator | Lazy cursor over a paginated order-history API |
+| Mediator | Chat room |
+| Memento | Document editor with bounded version history |
+| Observer | Order event bus (email, inventory) |
+| State | Order lifecycle |
+| Strategy | Payment and shipping-fee strategies |
+| Template Method | CSV / JSON contact import pipeline |
+| Visitor | Tax and shipping calculation over cart items |
 
-- **`QueueADT<T>`**: Standard FIFO (First-In, First-Out) interface extending `Iterable<T>`.
-  - Methods: `enQueue(element)`, `deQueue()`, `peek()`, `size()`, `isEmpty()`.
-- **`LinkedListQueue<T>`**:
-  - Queue implemented using the custom `DoublyLinkedList<T>`.
-  - Guaranteed $O(1)$ enqueue and dequeue operations without memory waste from shifts.
+## Documentation
 
-### 4. Hash Tables (`dsa.hashtable`)
+| Language | Index |
+|---|---|
+| English | [`docs/en`](docs/en/README.md) |
+| Tiếng Việt | [`docs/vi`](docs/vi/README.md) |
 
-- **`HashTableADT<K, V>`**: Key-value associative mapping interface extending `Iterable<K>`.
-  - Methods: `insert(key, value)`, `get(key)`, `remove(key)`, `has(key)`, `size()`, `isEmpty()`, `clear()`.
-- **Separate Chaining (`dsa.hashtable.separatechaining`)**:
-  - `SeparateChainingHashTable<K, V>` resolves collisions using buckets of `DoublyLinkedList<Node<K, V>>`.
-  - Automatic table resizing and rehashing when load factor exceeds threshold.
-- **Open Addressing (`dsa.hashtable.openaddressing`)**:
-  - `OpenAddressingHashTable<K, V>` uses contiguous memory slots with tombstone markers for deleted elements.
-  - Configurable collision resolution strategies:
-    - **`LinearProbe`**: $h(k, i) = (h(k) + i) \pmod N$
-    - **`QuadraticProbe`**: $h(k, i) = (h(k) + c_1 i + c_2 i^2) \pmod N$
-    - **`DoubleHashingProbingStrategy`**: $h(k, i) = (h_1(k) + i \cdot h_2(k)) \pmod N$
-  - Flexible capacity policies:
-    - **`PrimeCapacityPolicy`**: Ensures bucket capacity is always prime.
-    - **`PowerOfTwoCapacityPolicy`**: Keeps capacity as powers of 2 for bitwise masking.
-    - **`LinearProbingCapacityPolicy`**: Dynamic growth tailored to linear probing constraints.
-  - **`OpenAddressingHashTableFactory`**: Fluent helper for building preconfigured hash table variants.
+Each guide covers the real-world problem, structure (Mermaid diagrams), an implementation walkthrough, complexity or trade-offs, pitfalls, and links to source and tests.
 
-### 5. Trees (`dsa.tree`)
+## Getting started
 
-- **`TreeADT<T extends Comparable<T>>`**: Binary Search Tree interface extending `Iterable<T>`.
-  - Methods: `add(element)`, `remove(element)`, `contains(element)`, `height()`, `findMin()`, `findMax()`, `size()`, `isEmpty()`, `clear()`, `traverse(order)`.
-- **`BinarySearchTree<T>`**:
-  - Binary search tree ordering property: left subtree $\le$ node $<$ right subtree.
-  - Node deletion handling all three cases: leaf node, single child, and two children (using in-order successor).
-  - Four iterative traversal orders (non-recursive, maintaining traversal state on the heap):
-    - **`PRE_ORDER`**: Node $\to$ Left $\to$ Right (using `ArrayBasedStack`).
-    - **`IN_ORDER`**: Left $\to$ Node $\to$ Right (produces sorted order; default iterator).
-    - **`POST_ORDER`**: Left $\to$ Right $\to$ Node (using two stacks).
-    - **`LEVEL_ORDER`**: Breadth-First Search level by level (using `LinkedListQueue`).
-  - Fail-fast traversal with `ConcurrentModificationException` on structural mutations during iteration.
+**Prerequisites**: JDK 21 and the bundled Gradle wrapper (`./gradlew`).
 
----
+```bash
+./gradlew build        # compile and run all tests
+./gradlew test         # tests only
+./gradlew test --tests 'io.github.arisnguyen.d2s.pattern.behavioral.*'   # one group
+./gradlew test --tests CommandTest                                       # one class
+```
 
-## Architecture & Design Principles
+Run any demo (`*Main` class) with the `demo` task:
 
-1. **Layered Interfaces**: High-level abstract data types (`*ADT`) decouple consumers from underlying implementations.
-2. **Reusability across Modules**: Higher-level data structures reuse lower-level primitives created in this repository:
-   - `ArrayBasedStack` $\to$ `ArrayList`
-   - `LinkedListQueue` $\to$ `DoublyLinkedList`
-   - `SeparateChainingHashTable` $\to$ `DoublyLinkedList`
-   - `BinarySearchTree.LevelOrderIterator` $\to$ `LinkedListQueue`
-   - `BinarySearchTree.PreOrderIterator` $\to$ `ArrayBasedStack`
-3. **Comprehensive Unit Testing**: Every structure has full test coverage under JUnit 5, validating edge cases (empty states, null inputs, capacity expansion, duplicate handling, and concurrent modification checks).
+```bash
+./gradlew :app:demo -Pdemo=io.github.arisnguyen.d2s.pattern.behavioral.command.CommandMain
+./gradlew :app:demo -Pdemo=io.github.arisnguyen.d2s.dsa.tree.usecase.TreeScenarioMain
+```
 
----
+The HTML test report is written to `app/build/reports/tests/test/index.html`.
 
-## Project Structure
+## Project structure
 
 ```text
 d2s/
-├── app/
-│   ├── src/
-│   │   ├── main/java/io/github/arisnguyen/d2s/
-│   │   │   ├── App.java
-│   │   │   └── dsa/
-│   │   │       ├── hashtable/
-│   │   │       │   ├── HashTableADT.java
-│   │   │       │   ├── Node.java
-│   │   │       │   ├── openaddressing/
-│   │   │       │   │   ├── capacity/
-│   │   │       │   │   ├── probing/
-│   │   │       │   │   ├── OpenAddressingHashTable.java
-│   │   │       │   │   └── OpenAddressingHashTableFactory.java
-│   │   │       │   └── separatechaining/
-│   │   │       │       └── SeparateChainingHashTable.java
-│   │   │       ├── list/
-│   │   │       │   ├── ListADT.java
-│   │   │       │   ├── arraylist/
-│   │   │       │   │   ├── ArrayList.java
-│   │   │       │   │   └── ArrayListADT.java
-│   │   │       │   └── linkedlist/
-│   │   │       │       ├── LinkedListADT.java
-│   │   │       │       ├── Node.java
-│   │   │       │       ├── doubly/
-│   │   │       │       └── singly/
-│   │   │       ├── queue/
-│   │   │       │   ├── LinkedListQueue.java
-│   │   │       │   └── QueueADT.java
-│   │   │       ├── stack/
-│   │   │       │   ├── ArrayBasedStack.java
-│   │   │       │   └── StackADT.java
-│   │   │       └── tree/
-│   │   │           ├── BinarySearchTree.java
-│   │   │           ├── Node.java
-│   │   │           ├── TreeADT.java
-│   │   │           └── TreeTraversalOrder.java
-│   │   └── test/java/io/github/arisnguyen/d2s/
-│   │       ├── AppTest.java
-│   │       └── dsa/
-│   │           ├── hashtable/
-│   │           ├── list/
-│   │           ├── queue/
-│   │           ├── stack/
-│   │           └── tree/
-│   └── build.gradle
-├── gradle/
-├── gradlew
-├── gradlew.bat
-├── settings.gradle
+├── app/src/
+│   ├── main/java/io/github/arisnguyen/d2s/
+│   │   ├── dsa/                 # list, stack, queue, hashtable, tree (+ usecase/ per structure)
+│   │   └── pattern/
+│   │       ├── creational/      # singleton, builder, factorymethod, abstractfactory, prototype
+│   │       ├── structural/      # adapter, bridge, composite, decorator, facade, flyweight, proxy
+│   │       └── behavioral/      # chain, command, interpreter, iterator, mediator, memento,
+│   │                            # observer, state, strategy, templatemethod, visitor
+│   └── test/java/...            # mirrors main, JUnit 5 with @Nested / @DisplayName
+├── docs/
+│   ├── en/                      # English guides (dsa/, patterns/)
+│   └── vi/                      # Vietnamese guides
 └── README.md
 ```
 
----
+## Conventions
 
-## Getting Started
+- Java 21: records for values and events, sealed interfaces for closed hierarchies, enums for fixed sets.
+- Guard clauses with clear exception messages; defensive copies and unmodifiable returns.
+- No `System.out` outside the `*Main` demos; side effects (clock, logging, sinks) are injected.
+- Every public type documents the problem it solves; data structures state the complexity of each operation.
+- Tests use JUnit 5 with `@Nested` groups and `@DisplayName`, covering edge cases (empty, null, capacity, concurrent modification).
 
-### Prerequisites
+## Contributing workflow
 
-- **Java**: JDK 21 or higher
-- **Gradle**: Gradle 9.x (or use the included `./gradlew` wrapper)
-
-### Building and Running
-
-Compile the project:
-
-```bash
-./gradlew build
-```
-
-Run the application:
-
-```bash
-./gradlew run
-```
-
-### Running Unit Tests
-
-Execute the comprehensive test suite:
-
-```bash
-./gradlew test
-```
-
-To force rerun all unit tests and view the output report:
-
-```bash
-./gradlew test --rerun
-```
-
-Test reports are generated in HTML format at `app/build/reports/tests/test/index.html`.
+Work happens on topic branches (`feat/...`, `refactor/...`, `docs/...`) merged into `develop` through pull requests, using [Conventional Commits](https://www.conventionalcommits.org/) (`feat(pattern): ...`, `refactor(dsa): ...`, `docs: ...`). `main` tracks releases.
