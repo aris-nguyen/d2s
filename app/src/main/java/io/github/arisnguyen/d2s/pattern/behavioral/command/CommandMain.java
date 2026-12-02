@@ -24,3 +24,4 @@ public class CommandMain {
         invoker.getAuditLogs().forEach(System.out::println);
     }
 }
+

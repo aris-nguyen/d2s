@@ -15,3 +15,4 @@ public class EqualsExpression implements RuleExpression {
         return expectedValue == null ? actual == null : expectedValue.equals(actual);
     }
 }
+

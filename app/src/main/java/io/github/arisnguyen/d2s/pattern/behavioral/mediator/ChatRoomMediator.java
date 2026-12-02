@@ -12,7 +12,7 @@ public class ChatRoomMediator implements ChatMediator {
     }
 
     @Override
-    public void sendMessage(String message, User sender) {
+    public void sendMessage(User sender, String message) {
         for (User user : users) {
             // Message should not be received by the sender
             if (user != sender) {

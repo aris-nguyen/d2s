@@ -62,3 +62,4 @@ class CommandTest {
         assertThrows(IllegalStateException.class, () -> invoker.executeCommand(excessiveCmd));
     }
 }
+

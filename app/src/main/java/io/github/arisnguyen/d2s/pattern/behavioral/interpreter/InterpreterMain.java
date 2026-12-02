@@ -36,3 +36,4 @@ public class InterpreterMain {
         System.out.println("First order eligible for discount: " + vipDiscountRule.interpret(firstOrder));
     }
 }
+
